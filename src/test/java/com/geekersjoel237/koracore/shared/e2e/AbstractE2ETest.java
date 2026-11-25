@@ -3,7 +3,10 @@ package com.geekersjoel237.koracore.shared.e2e;
 import com.geekersjoel237.koracore.payment.domain.model.Account;
 import com.geekersjoel237.koracore.payment.ports.out.repository.AccountRepository;
 import com.geekersjoel237.koracore.auth.ports.out.repository.CustomerRepository;
+import com.geekersjoel237.koracore.auth.config.SecurityProperties;
 import com.geekersjoel237.koracore.auth.domain.vo.OtpCode;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import com.geekersjoel237.koracore.shared.ports.out.store.ExpiringStore;
 import com.geekersjoel237.koracore.shared.domain.vo.Id;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +24,8 @@ import org.springframework.web.client.NoOpResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 import com.geekersjoel237.koracore.shared.integration.persistence.KoraPostgres;
 import org.testcontainers.containers.PostgreSQLContainer;
+import java.util.Date;
+import java.nio.charset.StandardCharsets;
 import com.geekersjoel237.koracore.auth.domain.model.Customer;
 import com.geekersjoel237.koracore.auth.adapters.in.rest.api.login.LoginRequest;
 import com.geekersjoel237.koracore.auth.adapters.in.rest.api.refreshToken.RefreshRequest;
@@ -69,6 +74,9 @@ public abstract class AbstractE2ETest {
     @Autowired
     protected ExpiringStore<OtpCode> otpCodes;
 
+    @Autowired
+    private SecurityProperties securityProperties;
+
     protected RestTemplate http;
 
     @BeforeEach
@@ -83,6 +91,19 @@ public abstract class AbstractE2ETest {
 
     protected JdbcTemplate asOwner() {
         return KoraPostgres.asOwner(POSTGRES);
+    }
+
+    protected String accessTokenFor(String subject, String role) {
+        var key = Keys.hmacShaKeyFor(
+                securityProperties.jwt().accessSecret().getBytes(StandardCharsets.UTF_8));
+        return Jwts.builder()
+                .subject(subject)
+                .claim("role", role)
+                .claim("typ", "access")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 900_000L))
+                .signWith(key)
+                .compact();
     }
 
     protected String url(String path) {

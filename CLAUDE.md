@@ -244,7 +244,7 @@ Assertions to apply to a diff. Each one is decidable by reading the diff alone.
 
 ## 8. Testing strategy
 
-81 test classes under `src/test/java`. The tree states the pyramid level first, and
+84 test classes under `src/test/java`. The tree states the pyramid level first, and
 `TestPyramidTest` checks that the statement is true.
 
 ```
@@ -276,9 +276,11 @@ splits into `account`, `ledger`, `transaction`, `authorization`, `hold`.
   real `JwtTokenIssuer`. No database, no server, asserted. Each case is compared, status,
   content type and body, to a committed file under `src/test/resources/contracts/`; a
   difference writes a `*.received.json` beside it and fails. `PaymentOpenApiContractTest`
-  compares `/v3/api-docs` to `api-contract/payments.openapi.json` and asserts that the
-  responses it declares are exactly the ones the contracts observe. A boundary changes
-  only through a reviewed diff of those files.
+  compares `/v3/api-docs` to `api-contract/payments.openapi.json`, the customer journey the
+  mobile client consumes, and `AdminOpenApiContractTest` to `api-contract/admin.openapi.json`,
+  the operator surface it never sees; each asserts that the responses it declares are
+  exactly the ones its contracts observe. A boundary changes only through a reviewed diff
+  of those files.
 - **E2E** — extends `AbstractE2ETest`: `@SpringBootTest(RANDOM_PORT)` over real HTTP
   with `RestTemplate`; isolation by `TRUNCATE` in `@BeforeEach`, not by rollback.
   `KoraCoreApplicationTests` starts its own container through `KoraPostgres` too.
@@ -340,10 +342,9 @@ Deliberate and tracked. Do not raise them on a PR.
 - Expired `refresh_tokens` rows are never purged.
 - Two concurrent exchanges of the same refresh token count as a replay and end the
   session. The mobile client sends one refresh at a time (`mobile/docs/06-architecture.md`).
-- The operator reversal, `POST /admin/payments/{txId}/reverse`, is outside the contract
-  level and outside `api-contract/payments.openapi.json`. Its full journey is revisited as
-  one piece later (`docs/technical-foundation.md` §14); the open findings are R-1 to R-8 of
-  the state of view v3, §9.2.
+- The operator reversal, `POST /admin/payments/{txId}/reverse`, is under contract in
+  `api-contract/admin.openapi.json` since 2026-11-25; its open findings, R-1 and R-3 to R-8
+  of the state of view v3, §9.2, are worked through one by one.
 
 ## 10. Key files
 

@@ -480,6 +480,7 @@ test, says so.
 | N-6 | **Closed** 2026-11-24 | Every error, security included, is a problem detail (§9.4) |
 | N-7 | **Closed** 2026-11-24 | Every problem carries a `type` and a stable `code`, catalogued in `docs/problems.md` (§9.4) |
 | N-8 | **Closed** 2026-11-24 for the correlation id; tracing open | Every command answers with its correlation id, in a header and in its problem; reads carry none by design, and nothing is traced yet (§9.4, §9.5) |
+| N-10 | **Closed** 2026-11-25 — new | A refused transition named its states by their Java object: `ReversedState@6335a939` reached the client, different on every run (§9.2, R-2) |
 | N-9 | **Closed** 2026-11-24 for the correlation id | Every line logged during a request or a command names its correlation id, observed in a captured log (§9.5) |
 
 Unchanged since §3.5: no measurement above 25 req/s; one Tomcat thread blocked per provider
@@ -511,6 +512,13 @@ named methods and a rollback happens by throwing.
 - **R-2 · High — no HTTP test.** No e2e test and no contract test call the endpoint; only the
   service is unit-tested. It is outside `api-contract/payments.openapi.json`, and `ReverseApi`
   declares 200, 401 and 403, while the endpoint can also answer 400, 404, 409, 422, 502 and 503.
+
+  > **Closed — 2026-11-25.** `ReverseContractTest` pins eleven responses of the endpoint, from
+  > 200 to 503, and `ReverseE2ETest` drives the journey over HTTP: a completed cash-in reversed
+  > by an operator returns the money, a second reversal is a 422, a customer a 403, an unknown
+  > transaction a 404. Every response is declared in `api-contract/admin.openapi.json`, a
+  > document of its own: the mobile client never consumes the operator surface. Pinning the
+  > 422 also exposed N-10.
 - **R-3 · L-13 — the provider's answer is ignored.** A `ReverseResult` with `success = false`
   still marks the transaction `REVERSED`, cancels the authorization record and releases the
   hold, while the provider keeps the funds. Its `reversalReference` is dropped, and the history

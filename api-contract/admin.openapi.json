@@ -1,0 +1,316 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "KORA Core API",
+    "version" : "v1"
+  },
+  "servers" : [ {
+    "url" : "http://localhost",
+    "description" : "Generated server url"
+  } ],
+  "paths" : {
+    "/admin/payments/{txId}/reverse" : {
+      "post" : {
+        "tags" : [ "Admin" ],
+        "summary" : "Reverse a payment — release an authorized one at the provider, or compensate a posted one (admin only)",
+        "operationId" : "reverse",
+        "parameters" : [ {
+          "name" : "txId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "X-Correlation-Id",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReverseRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "Reversal recorded; state UNKNOWN when the provider did not answer the release",
+            "headers" : {
+              "X-Correlation-Id" : {
+                "description" : "The correlation id of the command: the one the request sent, or the one the server generated",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TransactionResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Request validation failed, or a reversal without a reason",
+            "headers" : {
+              "X-Correlation-Id" : {
+                "description" : "The correlation id of the command: the one the request sent, or the one the server generated",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Missing or invalid token (UNAUTHENTICATED)",
+            "headers" : {
+              "X-Correlation-Id" : {
+                "description" : "The correlation id of the command: the one the request sent, or the one the server generated",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The token's role does not grant operator actions",
+            "headers" : {
+              "X-Correlation-Id" : {
+                "description" : "The correlation id of the command: the one the request sent, or the one the server generated",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The transaction does not exist",
+            "headers" : {
+              "X-Correlation-Id" : {
+                "description" : "The correlation id of the command: the one the request sent, or the one the server generated",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "A command with this correlation id was already received",
+            "headers" : {
+              "X-Correlation-Id" : {
+                "description" : "The correlation id of the command: the one the request sent, or the one the server generated",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "The transaction's state does not allow a reversal, or the funds it would take back are held",
+            "headers" : {
+              "X-Correlation-Id" : {
+                "description" : "The correlation id of the command: the one the request sent, or the one the server generated",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502" : {
+            "description" : "The provider refused to release the authorization",
+            "headers" : {
+              "X-Correlation-Id" : {
+                "description" : "The correlation id of the command: the one the request sent, or the one the server generated",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "Concurrent updates exhausted the retries; nothing was refused",
+            "headers" : {
+              "X-Correlation-Id" : {
+                "description" : "The correlation id of the command: the one the request sent, or the one the server generated",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "Problem" : {
+        "type" : "object",
+        "description" : "RFC 9457 problem detail",
+        "properties" : {
+          "type" : {
+            "type" : "string",
+            "format" : "uri",
+            "description" : "The problem's entry in the catalog, https://github.com/Geekers-Joel237/kora-core/blob/develop/docs/problems.md"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "detail" : {
+            "type" : "string"
+          },
+          "instance" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "Stable machine-readable code of the problem, such as INSUFFICIENT_FUNDS; the catalog lists every one"
+          },
+          "correlationId" : {
+            "type" : "string",
+            "description" : "The correlation id of the request, present when it carried or generated one"
+          },
+          "violations" : {
+            "type" : "array",
+            "description" : "Present on a 400 raised by request validation",
+            "items" : {
+              "type" : "object",
+              "properties" : {
+                "field" : {
+                  "type" : "string"
+                },
+                "message" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [ "field", "message" ]
+            }
+          }
+        },
+        "required" : [ "code", "detail", "instance", "status", "title", "type" ]
+      },
+      "ReverseRequest" : {
+        "type" : "object",
+        "properties" : {
+          "actorId" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "actorRole" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "reason" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "actorId", "actorRole", "reason" ]
+      },
+      "TransactionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "transactionId" : {
+            "type" : "string"
+          },
+          "transactionNumber" : {
+            "type" : "string",
+            "description" : "Human-readable reference to show the customer"
+          },
+          "state" : {
+            "type" : "string",
+            "description" : "Technical lifecycle state; UNKNOWN when the provider outcome is not known yet"
+          },
+          "amount" : {
+            "type" : "number",
+            "description" : "Whole major units of the currency: XAF, the only currency today, has no minor unit",
+            "multipleOf" : 1.0
+          },
+          "currency" : {
+            "type" : "string",
+            "description" : "ISO 4217 code"
+          }
+        },
+        "required" : [ "amount", "currency", "state", "transactionId", "transactionNumber" ]
+      }
+    },
+    "securitySchemes" : {
+      "bearerAuth" : {
+        "type" : "http",
+        "scheme" : "bearer",
+        "bearerFormat" : "JWT"
+      }
+    }
+  }
+}

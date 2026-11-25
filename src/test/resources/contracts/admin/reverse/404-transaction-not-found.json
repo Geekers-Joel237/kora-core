@@ -1,0 +1,14 @@
+{
+  "operation" : "POST /admin/payments/55555555-5555-5555-5555-555555555555/reverse",
+  "status" : 404,
+  "contentType" : "application/problem+json",
+  "body" : {
+    "detail" : "Transaction not found: 55555555-5555-5555-5555-555555555555",
+    "instance" : "/admin/payments/55555555-5555-5555-5555-555555555555/reverse",
+    "status" : 404,
+    "title" : "Not Found",
+    "type" : "https://github.com/Geekers-Joel237/kora-core/blob/develop/docs/problems.md#account-not-found",
+    "code" : "ACCOUNT_NOT_FOUND",
+    "correlationId" : "33333333-3333-3333-3333-333333333333"
+  }
+}

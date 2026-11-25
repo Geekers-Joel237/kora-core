@@ -358,8 +358,9 @@ the client sees the final state only, under contract in
 POST /admin/payments/{txId}/reverse
 ```
 
-That is the whole operator surface today, and it is outside the contract level until its full
-journey is revisited. Listing transactions by state — what an operator needs to find a payment
+That is the whole operator surface today, under contract in
+[`api-contract/admin.openapi.json`](../api-contract/admin.openapi.json), a document of its own:
+the mobile client never consumes it. Listing transactions by state — what an operator needs to find a payment
 stuck in `UNKNOWN` — arrives with the reconciliation engine (Step 6).
 
 ## 10. Evidence and quality gates
