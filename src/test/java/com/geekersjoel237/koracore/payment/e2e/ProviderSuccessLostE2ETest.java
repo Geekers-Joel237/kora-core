@@ -68,14 +68,17 @@ class ProviderSuccessLostE2ETest extends AbstractE2ETest {
     }
 
     @Test
-    void a_cash_in_the_provider_collected_keeps_a_trace_when_tx2_keeps_failing() {
+    void should_keep_a_trace_of_a_cash_in_the_provider_collected_when_tx2_keeps_failing() {
+        // given
         SetupData ctx = setupCustomerWithAccount("l2-ci@example.com", "L2CashIn", "+225", "07000007001", PIN);
         failTx2WithSqlState("40P01");
 
+        // when
         int status = postWithToken("/payments/cash-in", new CashInRequest(PIN, AMOUNT, "XAF", "ORANGE_MONEY"),
                 ctx.tokens().accessToken(), String.class).getStatusCode().value();
         String tx = transactionOfType("CASH_IN");
 
+        // then
         assertThat(providerReferencesOf(tx))
                 .describedAs("the provider collected the money (HTTP %d): its reference must be on record", status)
                 .isNotEmpty();
@@ -85,17 +88,20 @@ class ProviderSuccessLostE2ETest extends AbstractE2ETest {
     }
 
     @Test
-    void a_cash_out_the_provider_paid_keeps_a_trace_when_tx2_fails() {
+    void should_keep_a_trace_of_a_cash_out_the_provider_paid_when_tx2_fails() {
+        // given
         SetupData ctx = setupCustomerWithAccount("l2-co@example.com", "L2CashOut", "+225", "07000007002", PIN);
         var deposit = postWithToken("/payments/cash-in", new CashInRequest(PIN, AMOUNT, "XAF", "ORANGE_MONEY"),
                 ctx.tokens().accessToken(), TransactionResponse.class);
         assertThat(deposit.getStatusCode()).isEqualTo(HttpStatus.OK);
         failTx2WithSqlState("P0001");
 
+        // when
         int status = postWithToken("/payments/cash-out", new CashOutRequest(PIN, AMOUNT, "XAF", "ORANGE_MONEY"),
                 ctx.tokens().accessToken(), String.class).getStatusCode().value();
         String tx = transactionOfType("CASH_OUT");
 
+        // then
         assertThat(providerReferencesOf(tx))
                 .describedAs("the provider paid the money out (HTTP %d): its reference must be on record", status)
                 .isNotEmpty();

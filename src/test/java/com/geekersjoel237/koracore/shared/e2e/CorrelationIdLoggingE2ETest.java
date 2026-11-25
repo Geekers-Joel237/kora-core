@@ -15,15 +15,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CorrelationIdLoggingE2ETest extends AbstractE2ETest {
 
     @Test
-    void a_line_logged_before_the_command_bus_names_the_request_s_correlation_id(CapturedOutput output) {
+    void should_name_the_request_s_correlation_id_on_a_line_logged_before_the_command_bus(CapturedOutput output) {
+        // given
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.setBearerAuth("not-a-token");
         headers.set("X-Correlation-Id", "log-corr-0001");
 
+        // when
         ResponseEntity<String> response = http.postForEntity(url("/payments/cash-in"),
                 new HttpEntity<>("{}", headers), String.class);
 
+        // then
         assertThat(response.getStatusCode().value()).isEqualTo(401);
         assertThat(response.getHeaders().getFirst("X-Correlation-Id")).isEqualTo("log-corr-0001");
         assertThat(output.getAll())
