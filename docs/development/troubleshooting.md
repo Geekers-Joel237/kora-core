@@ -13,8 +13,8 @@ The failures people actually hit, and what fixes each.
 | Grafana panels stay empty during a load test | `perf` profile without the `observability` containers | `docker compose up -d influxdb grafana` |
 | `GET /test/otp/{email}` returns 404 for a real OTP | the `perf` profile is not active | `SPRING_PROFILES_ACTIVE=perf ./gradlew bootRun` |
 | Testcontainers fails to start | Docker is not running, or the user cannot reach its socket | `docker run --rm hello-world`; restart Docker Desktop if it fails |
-| A `*.received.json` appears under `src/test/resources/contracts/` | the HTTP boundary changed | review it — [testing.md §4](./testing.md#4-the-api-contract) |
-| The build fails on `verifyCoverage` | a change left code untested | the message names the key — [testing.md §3](./testing.md#3-the-coverage-gate) |
+| A `*.received.json` appears under `src/test/resources/contracts/` | the HTTP boundary changed | review it — [testing.md §5](./testing.md#5-the-api-contract) |
+| The build fails on `verifyCoverage` | a change left code untested | the message names the key — [testing.md §4](./testing.md#4-the-coverage-gate) |
 
 ## Checking the health in detail
 
