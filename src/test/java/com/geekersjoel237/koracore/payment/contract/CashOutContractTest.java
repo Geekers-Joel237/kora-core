@@ -50,18 +50,26 @@ class CashOutContractTest {
     }
 
     @Test
-    void a_completed_cash_out_answers_200_with_the_transaction() {
+    void should_answer_200_with_the_transaction_of_a_completed_cash_out() {
+        // given
         bus.answer(CashOutCommand.class, command -> result("COMPLETED"));
 
-        assertMatches("payment/cash-out/200-completed", cashOut(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = cashOut(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/cash-out/200-completed", response);
     }
 
     @Test
-    void the_request_reaches_the_use_case_as_the_caller_s_command() {
+    void should_reach_the_use_case_as_the_caller_s_command() {
+        // given
         bus.answer(CashOutCommand.class, command -> result("COMPLETED"));
 
+        // when
         cashOut(tokens.customer(), VALID);
 
+        // then
         CashOutCommand command = bus.lastDispatched(CashOutCommand.class);
         assertThat(command.customerId()).isEqualTo(new Id(ContractTokens.CUSTOMER_ID));
         assertThat(command.correlationId()).isEqualTo(new Id(CORRELATION_ID));
@@ -70,98 +78,189 @@ class CashOutContractTest {
     }
 
     @Test
-    void an_unknown_provider_outcome_answers_200_in_state_unknown() {
+    void should_answer_200_in_state_unknown_when_the_provider_outcome_is_unknown() {
+        // given
         bus.answer(CashOutCommand.class, command -> result("UNKNOWN"));
 
-        assertMatches("payment/cash-out/200-unknown", cashOut(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = cashOut(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/cash-out/200-unknown", response);
     }
 
     @Test
-    void an_amount_below_one_is_a_400_naming_the_field() {
-        assertMatches("payment/cash-out/400-amount-below-minimum", cashOut(tokens.customer(), """
+    void should_answer_400_naming_the_field_for_an_amount_below_one() {
+        // given
+        String contract = "payment/cash-out/400-amount-below-minimum";
+
+        // when
+        MvcTestResult response = cashOut(tokens.customer(), """
                 {"rawPin": "1234", "amount": 0, "currency": "XAF", "paymentMethod": "MOMO"}
-                """));
+                """);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void a_currency_that_is_not_three_letters_is_a_400_naming_the_field() {
-        assertMatches("payment/cash-out/400-currency-not-iso", cashOut(tokens.customer(), """
+    void should_answer_400_naming_the_field_for_a_currency_that_is_not_three_letters() {
+        // given
+        String contract = "payment/cash-out/400-currency-not-iso";
+
+        // when
+        MvcTestResult response = cashOut(tokens.customer(), """
                 {"rawPin": "1234", "amount": 5000, "currency": "XA", "paymentMethod": "MOMO"}
-                """));
+                """);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void an_unknown_payment_method_is_a_400() {
-        assertMatches("payment/cash-out/400-unknown-payment-method", cashOut(tokens.customer(), """
+    void should_answer_400_for_an_unknown_payment_method() {
+        // given
+        String contract = "payment/cash-out/400-unknown-payment-method";
+
+        // when
+        MvcTestResult response = cashOut(tokens.customer(), """
                 {"rawPin": "1234", "amount": 5000, "currency": "XAF", "paymentMethod": "BITCOIN"}
-                """));
+                """);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void a_body_that_is_not_json_is_a_400() {
-        assertMatches("payment/cash-out/400-malformed-body", cashOut(tokens.customer(), "{\"amount\": "));
+    void should_answer_400_for_a_body_that_is_not_json() {
+        // given
+        String contract = "payment/cash-out/400-malformed-body";
+
+        // when
+        MvcTestResult response = cashOut(tokens.customer(), "{\"amount\": ");
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void no_token_is_a_401_unauthenticated() {
-        assertMatches("payment/cash-out/401-no-token", cashOut(null, VALID));
+    void should_answer_401_unauthenticated_without_a_token() {
+        // given
+        String contract = "payment/cash-out/401-no-token";
+
+        // when
+        MvcTestResult response = cashOut(null, VALID);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void an_unreadable_token_is_a_401_unauthenticated() {
-        assertMatches("payment/cash-out/401-invalid-token", cashOut("not-a-token", VALID));
+    void should_answer_401_unauthenticated_for_an_unreadable_token() {
+        // given
+        String contract = "payment/cash-out/401-invalid-token";
+
+        // when
+        MvcTestResult response = cashOut("not-a-token", VALID);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void a_refresh_token_is_not_accepted_as_an_access_token() {
-        assertMatches("payment/cash-out/401-refresh-token", cashOut(tokens.customerRefreshToken(), VALID));
+    void should_not_accept_a_refresh_token_as_an_access_token() {
+        // given
+        String contract = "payment/cash-out/401-refresh-token";
+
+        // when
+        MvcTestResult response = cashOut(tokens.customerRefreshToken(), VALID);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void a_wrong_pin_is_a_401_invalid_pin_not_unauthenticated() {
+    void should_answer_401_invalid_pin_not_unauthenticated_for_a_wrong_pin() {
+        // given
         bus.fail(CashOutCommand.class, new PinValidationException("Invalid PIN"));
 
-        assertMatches("payment/cash-out/401-wrong-pin", cashOut(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = cashOut(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/cash-out/401-wrong-pin", response);
     }
 
     @Test
-    void an_operator_cannot_cash_out_a_customer_wallet() {
-        assertMatches("payment/cash-out/403-admin-token", cashOut(tokens.admin(), VALID));
+    void should_answer_403_to_an_operator_cashing_out_a_customer_wallet() {
+        // given
+        String contract = "payment/cash-out/403-admin-token";
+
+        // when
+        MvcTestResult response = cashOut(tokens.admin(), VALID);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void a_wallet_that_does_not_exist_is_a_404() {
+    void should_answer_404_when_the_wallet_does_not_exist() {
+        // given
         bus.fail(CashOutCommand.class, new AccountNotFoundException("Account not found for customer"));
 
-        assertMatches("payment/cash-out/404-account-not-found", cashOut(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = cashOut(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/cash-out/404-account-not-found", response);
     }
 
     @Test
-    void a_replayed_command_is_a_409() {
+    void should_answer_409_to_a_replayed_command() {
+        // given
         bus.fail(CashOutCommand.class, new CommandReplayedException(new Id(CORRELATION_ID)));
 
-        assertMatches("payment/cash-out/409-replayed", cashOut(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = cashOut(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/cash-out/409-replayed", response);
     }
 
     @Test
-    void insufficient_funds_is_a_422() {
+    void should_answer_422_for_insufficient_funds() {
+        // given
         bus.fail(CashOutCommand.class, new InsufficientFundsException("Insufficient funds"));
 
-        assertMatches("payment/cash-out/422-insufficient-funds", cashOut(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = cashOut(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/cash-out/422-insufficient-funds", response);
     }
 
     @Test
-    void a_provider_refusal_is_a_502() {
+    void should_answer_502_when_the_provider_refuses() {
+        // given
         bus.fail(CashOutCommand.class, new PaymentProviderException("Provider refused the debit"));
 
-        assertMatches("payment/cash-out/502-provider-refusal", cashOut(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = cashOut(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/cash-out/502-provider-refusal", response);
     }
 
     @Test
-    void exhausted_retries_are_a_503() {
+    void should_answer_503_when_the_retries_are_exhausted() {
+        // given
         bus.fail(CashOutCommand.class, new RetryExhaustedException("Retries exhausted", new RuntimeException()));
 
-        assertMatches("payment/cash-out/503-retries-exhausted", cashOut(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = cashOut(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/cash-out/503-retries-exhausted", response);
     }
 
     private MvcTestResult cashOut(String token, String body) {

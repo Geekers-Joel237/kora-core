@@ -68,52 +68,73 @@ class CorrelationIdContractTest {
     }
 
     @Test
-    void a_command_answers_with_the_correlation_id_it_was_sent() {
-        MvcTestResult result = cashIn(tokens.customer(), SENT);
+    void should_answer_a_command_with_the_correlation_id_it_was_sent() {
+        // given
+        String sent = SENT;
 
+        // when
+        MvcTestResult result = cashIn(tokens.customer(), sent);
+
+        // then
         assertThat(result.getResponse().getHeader(HEADER)).isEqualTo(SENT);
         assertThat(bus.lastDispatched(CashInCommand.class).correlationId()).isEqualTo(new Id(SENT));
     }
 
     @Test
-    void a_command_sent_without_one_answers_with_the_one_it_was_given() {
-        MvcTestResult result = cashIn(tokens.customer(), null);
+    void should_answer_a_command_sent_without_one_with_the_one_it_was_given() {
+        // given
+        String none = null;
 
+        // when
+        MvcTestResult result = cashIn(tokens.customer(), none);
+
+        // then
         String generated = result.getResponse().getHeader(HEADER);
         assertThat(generated).isNotBlank();
         assertThat(bus.lastDispatched(CashInCommand.class).correlationId()).isEqualTo(new Id(generated));
     }
 
     @Test
-    void a_refused_command_carries_its_correlation_id_in_the_header_and_in_the_problem() throws Exception {
+    void should_carry_the_correlation_id_of_a_refused_command_in_the_header_and_in_the_problem() throws Exception {
+        // given
         bus.fail(CashInCommand.class, new AccountBlockedException("Account is blocked"));
 
+        // when
         MvcTestResult result = cashIn(tokens.customer(), null);
 
+        // then
         String generated = result.getResponse().getHeader(HEADER);
         assertThat(generated).isNotBlank();
         assertThat(problemCorrelationId(result)).isEqualTo(generated);
     }
 
     @Test
-    void a_command_refused_by_security_still_carries_its_correlation_id() throws Exception {
-        MvcTestResult result = cashIn(null, SENT);
+    void should_still_carry_the_correlation_id_of_a_command_refused_by_security() throws Exception {
+        // given
+        String noToken = null;
 
+        // when
+        MvcTestResult result = cashIn(noToken, SENT);
+
+        // then
         assertThat(result.getResponse().getStatus()).isEqualTo(401);
         assertThat(result.getResponse().getHeader(HEADER)).isEqualTo(SENT);
         assertThat(problemCorrelationId(result)).isEqualTo(SENT);
     }
 
     @Test
-    void a_read_gets_no_correlation_id_it_was_not_sent() {
+    void should_give_a_read_no_correlation_id_it_was_not_sent() {
+        // given
         balance.answer(query -> new BalanceResult("77777777-7777-7777-7777-777777777777",
                 "ACC-20261124-D6A24F5A", Amount.of(new BigDecimal("5000"), "XAF"),
                 Amount.of(new BigDecimal("5000"), "XAF")));
 
+        // when
         MvcTestResult result = mvc.get().uri("/payments/balance")
                 .header("Authorization", "Bearer " + tokens.customer())
                 .exchange();
 
+        // then
         assertThat(result.getResponse().getHeader(HEADER)).isNull();
     }
 }

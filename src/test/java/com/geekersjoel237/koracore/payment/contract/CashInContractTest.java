@@ -50,18 +50,26 @@ class CashInContractTest {
     }
 
     @Test
-    void a_completed_cash_in_answers_200_with_the_transaction() {
+    void should_answer_200_with_the_transaction_of_a_completed_cash_in() {
+        // given
         bus.answer(CashInCommand.class, command -> result("COMPLETED"));
 
-        assertMatches("payment/cash-in/200-completed", cashIn(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = cashIn(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/cash-in/200-completed", response);
     }
 
     @Test
-    void the_request_reaches_the_use_case_as_the_caller_s_command() {
+    void should_reach_the_use_case_as_the_caller_s_command() {
+        // given
         bus.answer(CashInCommand.class, command -> result("COMPLETED"));
 
+        // when
         cashIn(tokens.customer(), VALID);
 
+        // then
         CashInCommand command = bus.lastDispatched(CashInCommand.class);
         assertThat(command.customerId()).isEqualTo(new Id(ContractTokens.CUSTOMER_ID));
         assertThat(command.correlationId()).isEqualTo(new Id(CORRELATION_ID));
@@ -70,69 +78,127 @@ class CashInContractTest {
     }
 
     @Test
-    void an_amount_with_a_minor_unit_is_a_400_naming_the_field() {
-        assertMatches("payment/cash-in/400-amount-not-whole", cashIn(tokens.customer(), """
+    void should_answer_400_naming_the_field_for_an_amount_with_a_minor_unit() {
+        // given
+        String contract = "payment/cash-in/400-amount-not-whole";
+
+        // when
+        MvcTestResult response = cashIn(tokens.customer(), """
                 {"rawPin": "1234", "amount": 5000.5, "currency": "XAF", "paymentMethod": "OM"}
-                """));
+                """);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void a_missing_pin_is_a_400_naming_the_field() {
-        assertMatches("payment/cash-in/400-pin-missing", cashIn(tokens.customer(), """
+    void should_answer_400_naming_the_field_for_a_missing_pin() {
+        // given
+        String contract = "payment/cash-in/400-pin-missing";
+
+        // when
+        MvcTestResult response = cashIn(tokens.customer(), """
                 {"amount": 5000, "currency": "XAF", "paymentMethod": "OM"}
-                """));
+                """);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void no_token_is_a_401_unauthenticated() {
-        assertMatches("payment/cash-in/401-no-token", cashIn(null, VALID));
+    void should_answer_401_unauthenticated_without_a_token() {
+        // given
+        String contract = "payment/cash-in/401-no-token";
+
+        // when
+        MvcTestResult response = cashIn(null, VALID);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void a_wrong_pin_is_a_401_invalid_pin() {
+    void should_answer_401_invalid_pin_for_a_wrong_pin() {
+        // given
         bus.fail(CashInCommand.class, new PinValidationException("Invalid PIN"));
 
-        assertMatches("payment/cash-in/401-wrong-pin", cashIn(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = cashIn(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/cash-in/401-wrong-pin", response);
     }
 
     @Test
-    void an_operator_cannot_cash_in_to_a_customer_wallet() {
-        assertMatches("payment/cash-in/403-admin-token", cashIn(tokens.admin(), VALID));
+    void should_answer_403_to_an_operator_cashing_in_to_a_customer_wallet() {
+        // given
+        String contract = "payment/cash-in/403-admin-token";
+
+        // when
+        MvcTestResult response = cashIn(tokens.admin(), VALID);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void a_wallet_that_does_not_exist_is_a_404() {
+    void should_answer_404_when_the_wallet_does_not_exist() {
+        // given
         bus.fail(CashInCommand.class, new AccountNotFoundException("Account not found for customer"));
 
-        assertMatches("payment/cash-in/404-account-not-found", cashIn(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = cashIn(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/cash-in/404-account-not-found", response);
     }
 
     @Test
-    void a_replayed_command_is_a_409() {
+    void should_answer_409_to_a_replayed_command() {
+        // given
         bus.fail(CashInCommand.class, new CommandReplayedException(new Id(CORRELATION_ID)));
 
-        assertMatches("payment/cash-in/409-replayed", cashIn(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = cashIn(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/cash-in/409-replayed", response);
     }
 
     @Test
-    void a_blocked_wallet_is_a_422() {
+    void should_answer_422_for_a_blocked_wallet() {
+        // given
         bus.fail(CashInCommand.class, new AccountBlockedException("Account is blocked"));
 
-        assertMatches("payment/cash-in/422-account-blocked", cashIn(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = cashIn(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/cash-in/422-account-blocked", response);
     }
 
     @Test
-    void a_provider_refusal_is_a_502() {
+    void should_answer_502_when_the_provider_refuses() {
+        // given
         bus.fail(CashInCommand.class, new PaymentProviderException("Provider refused the credit"));
 
-        assertMatches("payment/cash-in/502-provider-refusal", cashIn(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = cashIn(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/cash-in/502-provider-refusal", response);
     }
 
     @Test
-    void exhausted_retries_are_a_503() {
+    void should_answer_503_when_the_retries_are_exhausted() {
+        // given
         bus.fail(CashInCommand.class, new RetryExhaustedException("Retries exhausted", new RuntimeException()));
 
-        assertMatches("payment/cash-in/503-retries-exhausted", cashIn(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = cashIn(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/cash-in/503-retries-exhausted", response);
     }
 
     private MvcTestResult cashIn(String token, String body) {

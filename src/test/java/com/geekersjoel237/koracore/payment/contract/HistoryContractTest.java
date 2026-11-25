@@ -60,34 +60,52 @@ class HistoryContractTest {
     }
 
     @Test
-    void a_page_with_more_to_come_carries_a_next_cursor() {
+    void should_carry_a_next_cursor_on_a_page_with_more_to_come() {
+        // given
         history.answer(query -> new PageResult<>(List.of(TRANSFER_SENT, DEPOSIT), true));
 
-        assertMatches("payment/history/200-page-with-next", history("/payments/history?limit=2"));
+        // when
+        MvcTestResult response = history("/payments/history?limit=2");
+
+        // then
+        assertMatches("payment/history/200-page-with-next", response);
     }
 
     @Test
-    void the_last_page_carries_no_cursor() {
+    void should_carry_no_cursor_on_the_last_page() {
+        // given
         history.answer(query -> new PageResult<>(List.of(DEPOSIT), false));
 
-        assertMatches("payment/history/200-last-page", history("/payments/history"));
+        // when
+        MvcTestResult response = history("/payments/history");
+
+        // then
+        assertMatches("payment/history/200-last-page", response);
     }
 
     @Test
-    void an_empty_history_is_an_empty_page() {
+    void should_answer_an_empty_page_for_an_empty_history() {
+        // given
         history.answer(query -> new PageResult<>(List.of(), false));
 
-        assertMatches("payment/history/200-empty", history("/payments/history"));
+        // when
+        MvcTestResult response = history("/payments/history");
+
+        // then
+        assertMatches("payment/history/200-empty", response);
     }
 
     @Test
-    void filters_cursor_and_limit_reach_the_query_as_typed_values() {
+    void should_hand_the_filters_cursor_and_limit_to_the_query_as_typed_values() {
+        // given
         history.answer(query -> new PageResult<>(List.of(DEPOSIT), true));
         String cursor = new String(history("/payments/history").getResponse().getContentAsByteArray(), StandardCharsets.UTF_8)
                 .replaceAll("(?s).*\"nextCursor\":\"([^\"]+)\".*", "$1");
 
+        // when
         history("/payments/history?status=COMPLETED&kind=DEPOSIT&from=2026-11-01&to=2026-11-19&limit=5&cursor=" + cursor);
 
+        // then
         TransactionHistoryQuery query = history.lastQuery();
         assertThat(query.customerId()).isEqualTo(new Id(ContractTokens.CUSTOMER_ID));
         assertThat(query.filter().status()).isEqualTo(CustomerStatus.COMPLETED);
@@ -99,46 +117,99 @@ class HistoryContractTest {
     }
 
     @Test
-    void an_unknown_status_is_a_400_listing_the_accepted_values() {
-        assertMatches("payment/history/400-unknown-status", history("/payments/history?status=PAID"));
+    void should_answer_400_listing_the_accepted_values_for_an_unknown_status() {
+        // given
+        String contract = "payment/history/400-unknown-status";
+
+        // when
+        MvcTestResult response = history("/payments/history?status=PAID");
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void a_date_that_is_not_iso_is_a_400() {
-        assertMatches("payment/history/400-date-not-iso", history("/payments/history?from=19-11-2026"));
+    void should_answer_400_for_a_date_that_is_not_iso() {
+        // given
+        String contract = "payment/history/400-date-not-iso";
+
+        // when
+        MvcTestResult response = history("/payments/history?from=19-11-2026");
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void a_from_after_to_is_a_400() {
-        assertMatches("payment/history/400-from-after-to",
-                history("/payments/history?from=2026-11-19&to=2026-11-01"));
+    void should_answer_400_for_a_from_after_to() {
+        // given
+        String contract = "payment/history/400-from-after-to";
+
+        // when
+        MvcTestResult response = history("/payments/history?from=2026-11-19&to=2026-11-01");
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void a_limit_above_the_maximum_is_a_400() {
-        assertMatches("payment/history/400-limit-above-maximum", history("/payments/history?limit=101"));
+    void should_answer_400_for_a_limit_above_the_maximum() {
+        // given
+        String contract = "payment/history/400-limit-above-maximum";
+
+        // when
+        MvcTestResult response = history("/payments/history?limit=101");
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void an_unreadable_cursor_is_a_400() {
-        assertMatches("payment/history/400-cursor-invalid", history("/payments/history?cursor=not-a-cursor"));
+    void should_answer_400_for_an_unreadable_cursor() {
+        // given
+        String contract = "payment/history/400-cursor-invalid";
+
+        // when
+        MvcTestResult response = history("/payments/history?cursor=not-a-cursor");
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void a_wallet_that_does_not_exist_is_a_404() {
+    void should_answer_404_when_the_wallet_does_not_exist() {
+        // given
         history.fail(new AccountNotFoundException("Account not found for customer"));
 
-        assertMatches("payment/history/404-account-not-found", history("/payments/history"));
+        // when
+        MvcTestResult response = history("/payments/history");
+
+        // then
+        assertMatches("payment/history/404-account-not-found", response);
     }
 
     @Test
-    void no_token_is_a_401_unauthenticated() {
-        assertMatches("payment/history/401-no-token", get(mvc, "/payments/history", null));
+    void should_answer_401_unauthenticated_without_a_token() {
+        // given
+        String contract = "payment/history/401-no-token";
+
+        // when
+        MvcTestResult response = get(mvc, "/payments/history", null);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void an_operator_cannot_read_a_customer_history() {
-        assertMatches("payment/history/403-admin-token", get(mvc, "/payments/history", tokens.admin()));
+    void should_answer_403_to_an_operator_reading_a_customer_history() {
+        // given
+        String contract = "payment/history/403-admin-token";
+
+        // when
+        MvcTestResult response = get(mvc, "/payments/history", tokens.admin());
+
+        // then
+        assertMatches(contract, response);
     }
 
     private MvcTestResult history(String pathAndQuery) {
