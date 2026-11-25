@@ -34,10 +34,13 @@ class JdbcAccountQueryAdapterTest extends AbstractRepositoryTest {
 
     @Test
     void should_read_the_balance_of_a_customer_wallet() {
+        // given
         given.wallet(walletId.value(), customer.value(), "12500.0000");
 
+        // when
         BalanceResult balance = adapter.findBalance(customer).orElseThrow();
 
+        // then
         assertThat(balance.accountId()).isEqualTo(walletId.value());
         assertThat(balance.accountNumber()).isEqualTo("ACC-" + walletId.value());
         assertThat(balance.balance()).isEqualTo(new Amount(new BigDecimal("12500.0000"), "XAF"));
@@ -45,6 +48,7 @@ class JdbcAccountQueryAdapterTest extends AbstractRepositoryTest {
 
     @Test
     void should_report_the_ledger_balance_minus_active_holds_as_available() {
+        // given
         given.wallet(walletId.value(), customer.value(), "12500.0000");
         given.transaction("tx-held", walletId.value(), walletId.value(), "CASH_OUT", "INITIALIZED",
                 "5000", Instant.now());
@@ -53,39 +57,65 @@ class JdbcAccountQueryAdapterTest extends AbstractRepositoryTest {
         given.hold(walletId.value(), "tx-held", "5000", "ACTIVE");
         given.hold(walletId.value(), "tx-done", "2000", "CONSUMED");
 
+        // when
         BalanceResult balance = adapter.findBalance(customer).orElseThrow();
 
+        // then
         assertThat(balance.balance()).isEqualTo(new Amount(new BigDecimal("12500.0000"), "XAF"));
         assertThat(balance.available()).isEqualTo(new Amount(new BigDecimal("7500.0000"), "XAF"));
     }
 
     @Test
     void should_find_the_wallet_id_of_a_customer() {
+        // given
         given.wallet(walletId.value(), customer.value(), "0.0000");
 
-        assertThat(adapter.findWalletId(customer)).contains(walletId);
+        // when
+        var found = adapter.findWalletId(customer);
+
+        // then
+        assertThat(found).contains(walletId);
     }
 
     @Test
     void should_find_nothing_for_an_unknown_customer() {
-        assertThat(adapter.findBalance(Id.generate())).isEmpty();
-        assertThat(adapter.findWalletId(Id.generate())).isEmpty();
+        // given
+        Id unknown = Id.generate();
+
+        // when
+        var balance = adapter.findBalance(unknown);
+        var walletOfUnknown = adapter.findWalletId(unknown);
+
+        // then
+        assertThat(balance).isEmpty();
+        assertThat(walletOfUnknown).isEmpty();
     }
 
     @Test
     void should_not_hand_back_a_float_account_that_shares_the_resource_id() {
+        // given
         given.account(Id.generate().value(), customer.value(), "FLOAT_ACCOUNT", "999999.0000");
 
-        assertThat(adapter.findWalletId(customer)).isEmpty();
-        assertThat(adapter.findBalance(customer)).isEmpty();
+        // when
+        var found = adapter.findWalletId(customer);
+        var balance = adapter.findBalance(customer);
+
+        // then
+        assertThat(found).isEmpty();
+        assertThat(balance).isEmpty();
     }
 
     @Test
     void should_ignore_a_soft_deleted_wallet() {
+        // given
         given.wallet(walletId.value(), customer.value(), "5000.0000");
         jdbc.update("UPDATE accounts SET deleted_at = now() WHERE id = :id",
                 Map.of("id", walletId.value()));
 
-        assertThat(adapter.findBalance(customer)).isEmpty();
+        // when
+        var balance = adapter.findBalance(customer);
+
+        // then
+        assertThat(balance).isEmpty();
     }
 }

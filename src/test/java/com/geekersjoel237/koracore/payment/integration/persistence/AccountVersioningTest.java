@@ -6,7 +6,6 @@ import com.geekersjoel237.koracore.shared.domain.vo.Amount;
 import com.geekersjoel237.koracore.shared.domain.vo.Id;
 import com.geekersjoel237.koracore.payment.adapters.out.persistence.entities.AccountEntity;
 import com.geekersjoel237.koracore.payment.adapters.out.persistence.repository.SpringDataAccountRepository;
-import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -17,10 +16,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import com.geekersjoel237.koracore.shared.integration.persistence.AbstractRepositoryTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class AccountVersioningTest extends AbstractRepositoryTest {
 
@@ -34,36 +35,35 @@ class AccountVersioningTest extends AbstractRepositoryTest {
     private PlatformTransactionManager transactionManager;
 
     @Test
-    void version_field_increments_on_each_update() {
+    void should_increment_the_version_on_each_update() {
+        // given
         Id accountId = Id.generate();
-        Id customerId = Id.generate();
-        Account account = Account.createCustomerAccount(accountId, customerId);
+        Account account = Account.createCustomerAccount(accountId, Id.generate());
+        List<Long> versions = new ArrayList<>();
 
+        // when
         repository.save(account);
         jpaRepository.flush();
-        assertThat(jpaRepository.findById(accountId.value()).orElseThrow().getVersion())
-                .isEqualTo(0L);
-
+        versions.add(jpaRepository.findById(accountId.value()).orElseThrow().getVersion());
         account.credit(Amount.of(BigDecimal.valueOf(100), "XAF"));
         repository.save(account);
         jpaRepository.flush();
-        assertThat(jpaRepository.findById(accountId.value()).orElseThrow().getVersion())
-                .isEqualTo(1L);
-
+        versions.add(jpaRepository.findById(accountId.value()).orElseThrow().getVersion());
         account.credit(Amount.of(BigDecimal.valueOf(50), "XAF"));
         repository.save(account);
         jpaRepository.flush();
-        assertThat(jpaRepository.findById(accountId.value()).orElseThrow().getVersion())
-                .isEqualTo(2L);
+        versions.add(jpaRepository.findById(accountId.value()).orElseThrow().getVersion());
+
+        // then
+        assertThat(versions).containsExactly(0L, 1L, 2L);
     }
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void concurrent_update_throws_optimistic_locking_failure() {
+    void should_throw_an_optimistic_locking_failure_on_a_concurrent_update() {
+        // given
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-
-        // 1. Insert the account in its own committed transaction
         Id accountId = Id.generate();
         Id customerId = Id.generate();
         tx.execute(status -> {
@@ -72,13 +72,11 @@ class AccountVersioningTest extends AbstractRepositoryTest {
             return null;
         });
 
-        // 2. Load the entity in tx-A (version=0), do NOT save yet — keep the stale entity
         AccountEntity staleEntity = tx.execute(status -> {
-            status.setRollbackOnly();          // load only, roll back
+            status.setRollbackOnly();
             return jpaRepository.findById(accountId.value()).orElseThrow();
         });
 
-        // 3. tx-B saves first — version goes 0 → 1 (committed)
         tx.execute(status -> {
             AccountEntity fresh = jpaRepository.findById(accountId.value()).orElseThrow();
             fresh.setBalanceAmount(BigDecimal.valueOf(500));
@@ -86,12 +84,17 @@ class AccountVersioningTest extends AbstractRepositoryTest {
             return null;
         });
 
-        // 4. tx-A now tries to save with stale version=0 — must throw
-        assertThatThrownBy(() -> tx.execute(status -> {
-            Assertions.assertNotNull(staleEntity);
+        // when
+        Throwable thrown = catchThrowable(() -> tx.execute(status -> {
             staleEntity.setBalanceAmount(BigDecimal.valueOf(999));
             jpaRepository.saveAndFlush(staleEntity);
             return null;
-        })).isInstanceOf(ObjectOptimisticLockingFailureException.class);
+        }));
+
+        // then
+        assertThat(staleEntity).isNotNull();
+        assertThat(thrown)
+                .describedAs("the stale copy still carries version 0 after another transaction committed version 1")
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
     }
 }

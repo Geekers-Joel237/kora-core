@@ -24,7 +24,7 @@ import java.util.stream.Collectors;
 import static com.geekersjoel237.koracore.shared.integration.persistence.EnumColumnConstraint.allowedValues;
 import static com.geekersjoel237.koracore.shared.integration.persistence.EnumColumnConstraint.namesOf;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class EnumColumnConstraintsDbTest extends AbstractRepositoryTest {
 
@@ -32,88 +32,153 @@ class EnumColumnConstraintsDbTest extends AbstractRepositoryTest {
     private EntityManager em;
 
     @Test
-    void accounts_resource_type_accepts_exactly_the_resource_types() {
-        assertThat(allowedValues(em, "accounts", "ck_accounts_resource_type"))
-                .isEqualTo(namesOf(ResourceType.values()));
-    }
+    void should_accept_exactly_the_resource_types_in_accounts_resource_type() {
+        // given
+        var expected = namesOf(ResourceType.values());
 
-    // TransactionState is an interface of singletons, not an enum: the expected set is read off its fields.
-    @Test
-    void transactions_state_accepts_exactly_the_lifecycle_states() {
-        assertThat(allowedValues(em, "transactions", "ck_transactions_state"))
-                .isEqualTo(lifecycleStates());
-    }
+        // when
+        var allowed = allowedValues(em, "accounts", "ck_accounts_resource_type");
 
-    @Test
-    void transactions_type_accepts_exactly_the_transaction_types() {
-        assertThat(allowedValues(em, "transactions", "ck_transactions_type"))
-                .isEqualTo(namesOf(TransactionType.values()));
-    }
-
-    /**
-     * Names, not the short provider codes. {@code PaymentMethod.value()} answers
-     * {@code OM} and {@code MOMO} for the web layer; the column only ever sees
-     * {@code name()}, and the constraint must agree with the column.
-     */
-    @Test
-    void transactions_payment_method_accepts_exactly_the_payment_methods() {
-        assertThat(allowedValues(em, "transactions", "ck_transactions_payment_method"))
-                .isEqualTo(namesOf(PaymentMethod.values()));
+        // then
+        assertThat(allowed).isEqualTo(expected);
     }
 
     @Test
-    void ledger_entries_type_accepts_exactly_debit_and_credit() {
-        assertThat(allowedValues(em, "ledger_entries", "ck_ledger_entries_type"))
-                .isEqualTo(namesOf(LedgerEntryType.values()));
+    void should_accept_exactly_the_lifecycle_states_in_transactions_state() {
+        // given
+        var expected = lifecycleStates();
+
+        // when
+        var allowed = allowedValues(em, "transactions", "ck_transactions_state");
+
+        // then
+        assertThat(allowed).isEqualTo(expected);
     }
 
     @Test
-    void trx_state_historics_old_state_accepts_exactly_the_lifecycle_states() {
-        assertThat(allowedValues(em, "trx_state_historics", "ck_trx_state_historics_old_state"))
-                .isEqualTo(lifecycleStates());
+    void should_accept_exactly_the_transaction_types_in_transactions_type() {
+        // given
+        var expected = namesOf(TransactionType.values());
+
+        // when
+        var allowed = allowedValues(em, "transactions", "ck_transactions_type");
+
+        // then
+        assertThat(allowed).isEqualTo(expected);
     }
 
     @Test
-    void trx_state_historics_new_state_accepts_exactly_the_lifecycle_states() {
-        assertThat(allowedValues(em, "trx_state_historics", "ck_trx_state_historics_new_state"))
-                .isEqualTo(lifecycleStates());
+    void should_accept_exactly_the_payment_methods_in_transactions_payment_method() {
+        // given
+        var expected = namesOf(PaymentMethod.values());
+
+        // when
+        var allowed = allowedValues(em, "transactions", "ck_transactions_payment_method");
+
+        // then
+        assertThat(allowed)
+                .describedAs("names, not the short provider codes the web layer answers")
+                .isEqualTo(expected);
     }
 
     @Test
-    void trx_state_historics_triggered_by_accepts_exactly_the_trigger_sources() {
-        assertThat(allowedValues(em, "trx_state_historics", "ck_trx_state_historics_triggered_by"))
-                .isEqualTo(namesOf(TriggerSource.values()));
+    void should_accept_exactly_debit_and_credit_in_ledger_entries_type() {
+        // given
+        var expected = namesOf(LedgerEntryType.values());
+
+        // when
+        var allowed = allowedValues(em, "ledger_entries", "ck_ledger_entries_type");
+
+        // then
+        assertThat(allowed).isEqualTo(expected);
     }
 
     @Test
-    void authorization_records_status_accepts_exactly_the_authorization_statuses() {
-        assertThat(allowedValues(em, "authorization_records", "ck_authorization_records_status"))
-                .isEqualTo(namesOf(AuthorizationStatus.values()));
+    void should_accept_exactly_the_lifecycle_states_in_trx_state_historics_old_state() {
+        // given
+        var expected = lifecycleStates();
+
+        // when
+        var allowed = allowedValues(em, "trx_state_historics", "ck_trx_state_historics_old_state");
+
+        // then
+        assertThat(allowed).isEqualTo(expected);
     }
 
     @Test
-    void funds_holds_status_accepts_exactly_the_hold_statuses() {
-        assertThat(allowedValues(em, "funds_holds", "ck_funds_holds_status"))
-                .isEqualTo(namesOf(HoldStatus.values()));
+    void should_accept_exactly_the_lifecycle_states_in_trx_state_historics_new_state() {
+        // given
+        var expected = lifecycleStates();
+
+        // when
+        var allowed = allowedValues(em, "trx_state_historics", "ck_trx_state_historics_new_state");
+
+        // then
+        assertThat(allowed).isEqualTo(expected);
     }
 
     @Test
-    void the_database_refuses_a_state_the_domain_does_not_define() {
-        assertThatThrownBy(() -> insertTransactionInState("TELEPORTED"))
+    void should_accept_exactly_the_trigger_sources_in_trx_state_historics_triggered_by() {
+        // given
+        var expected = namesOf(TriggerSource.values());
+
+        // when
+        var allowed = allowedValues(em, "trx_state_historics", "ck_trx_state_historics_triggered_by");
+
+        // then
+        assertThat(allowed).isEqualTo(expected);
+    }
+
+    @Test
+    void should_accept_exactly_the_authorization_statuses_in_authorization_records_status() {
+        // given
+        var expected = namesOf(AuthorizationStatus.values());
+
+        // when
+        var allowed = allowedValues(em, "authorization_records", "ck_authorization_records_status");
+
+        // then
+        assertThat(allowed).isEqualTo(expected);
+    }
+
+    @Test
+    void should_accept_exactly_the_hold_statuses_in_funds_holds_status() {
+        // given
+        var expected = namesOf(HoldStatus.values());
+
+        // when
+        var allowed = allowedValues(em, "funds_holds", "ck_funds_holds_status");
+
+        // then
+        assertThat(allowed).isEqualTo(expected);
+    }
+
+    @Test
+    void should_refuse_a_state_the_domain_does_not_define() {
+        // given
+        String value = "TELEPORTED";
+
+        // when
+        Throwable thrown = catchThrowable(() -> insertTransactionInState(value));
+
+        // then
+        assertThat(thrown)
                 .hasStackTraceContaining("violates check constraint")
                 .hasStackTraceContaining("ck_transactions_state");
     }
 
-    /**
-     * A nullable enumerated column is still a closed set. {@code old_state} is NULL on a
-     * transaction's first transition, which the constraint allows because
-     * {@code NULL IN (...)} is UNKNOWN and a CHECK only fails on FALSE — but 'WOBBLY' is
-     * FALSE, and has to be refused just the same.
-     */
     @Test
-    void the_database_refuses_an_unknown_old_state_even_though_the_column_is_nullable() {
-        assertThatThrownBy(() -> insertHistoricWithOldState("WOBBLY"))
+    void should_refuse_an_unknown_old_state_even_though_the_column_is_nullable() {
+        // given
+        String value = "WOBBLY";
+
+        // when
+        Throwable thrown = catchThrowable(() -> insertHistoricWithOldState(value));
+
+        // then
+        assertThat(thrown)
                 .hasStackTraceContaining("violates check constraint")
+                .describedAs("a nullable enumerated column is still a closed set")
                 .hasStackTraceContaining("ck_trx_state_historics_old_state");
     }
 

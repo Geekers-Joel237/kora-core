@@ -17,9 +17,10 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import java.math.BigDecimal;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class FundsHoldRepositoryTest extends AbstractRepositoryTest {
 
@@ -81,24 +82,32 @@ class FundsHoldRepositoryTest extends AbstractRepositoryTest {
 
     @Test
     void should_persist_and_return_an_active_hold_intact() {
+        // given
         FundsHold hold = heldOn(wallet, xaf(5000));
         flushAndForget();
 
-        assertThat(repository.findActiveByTransactionId(hold.snapshot().transactionId()))
+        // when
+        Optional<FundsHold> found = repository.findActiveByTransactionId(hold.snapshot().transactionId());
+
+        // then
+        assertThat(found)
                 .map(FundsHold::snapshot)
                 .contains(hold.snapshot());
     }
 
     @Test
     void should_no_longer_find_a_consumed_hold_as_active() {
+        // given
         FundsHold hold = heldOn(wallet, xaf(5000));
         flushAndForget();
 
+        // when
         FundsHold loaded = repository.findActiveByTransactionId(hold.snapshot().transactionId()).orElseThrow();
         loaded.consume();
         repository.save(loaded);
         flushAndForget();
 
+        // then
         assertThat(repository.findActiveByTransactionId(hold.snapshot().transactionId())).isEmpty();
         String status = jdbc.queryForObject("SELECT status FROM funds_holds WHERE id = :id",
                 Map.of("id", hold.snapshot().id().value()), String.class);
@@ -107,6 +116,7 @@ class FundsHoldRepositoryTest extends AbstractRepositoryTest {
 
     @Test
     void should_load_the_account_with_its_active_holds_reserved() {
+        // given
         heldOn(wallet, xaf(3000));
         heldOn(wallet, xaf(2000));
         FundsHold consumed = heldOn(wallet, xaf(1000));
@@ -115,23 +125,37 @@ class FundsHoldRepositoryTest extends AbstractRepositoryTest {
         heldOn(otherWallet, xaf(7000));
         flushAndForget();
 
+        // when
         Account loaded = accounts.findById(wallet).orElseThrow();
+
+        // then
         assertThat(loaded.snapshot().reserved().value()).isEqualByComparingTo("5000");
         assertThat(loaded.available().value()).isEqualByComparingTo("5000");
     }
 
     @Test
     void should_load_an_account_with_nothing_reserved() {
-        assertThat(accounts.findById(wallet).orElseThrow().snapshot().reserved().value())
-                .isEqualByComparingTo(BigDecimal.ZERO);
+        // given
+        Id withoutHold = wallet;
+
+        // when
+        Account loaded = accounts.findById(withoutHold).orElseThrow();
+
+        // then
+        assertThat(loaded.snapshot().reserved().value()).isEqualByComparingTo(BigDecimal.ZERO);
     }
 
     @Test
     void should_refuse_a_second_active_hold_on_the_same_transaction() {
+        // given
         FundsHold first = heldOn(wallet, xaf(5000));
         repository.save(FundsHold.place(first.snapshot().transactionId(), wallet, xaf(5000)));
 
-        assertThatThrownBy(this::flushAndForget)
+        // when
+        Throwable thrown = catchThrowable(this::flushAndForget);
+
+        // then
+        assertThat(thrown)
                 .hasStackTraceContaining("uq_funds_holds_active_transaction");
     }
 }

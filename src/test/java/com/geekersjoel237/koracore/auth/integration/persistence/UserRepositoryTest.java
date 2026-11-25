@@ -14,7 +14,7 @@ import java.util.Optional;
 import com.geekersjoel237.koracore.shared.integration.persistence.AbstractRepositoryTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class UserRepositoryTest extends AbstractRepositoryTest {
 
@@ -26,11 +26,14 @@ class UserRepositoryTest extends AbstractRepositoryTest {
 
     @Test
     void should_persist_and_return_intact_round_trip() {
+        // given
         Id id = Id.generate();
         User user = User.create(id, "Grace Hopper", "grace@example.com", Role.CUSTOMER);
 
+        // when
         repository.save(user);
 
+        // then
         Optional<User> found = repository.findById(id);
         assertThat(found).isPresent();
         User.Snapshot snap = found.get().snapshot();
@@ -42,12 +45,19 @@ class UserRepositoryTest extends AbstractRepositoryTest {
 
     @Test
     void should_return_empty_when_user_not_found() {
-        Optional<User> found = repository.findById(Id.generate());
+        // given
+        Id unknown = Id.generate();
+
+        // when
+        Optional<User> found = repository.findById(unknown);
+
+        // then
         assertThat(found).isEmpty();
     }
 
     @Test
     void should_throw_constraint_violation_when_email_is_duplicated() {
+        // given
         Id id1 = Id.generate();
         User user1 = User.create(id1, "Alan Turing", "turing@example.com", Role.CUSTOMER);
         repository.save(user1);
@@ -60,7 +70,11 @@ class UserRepositoryTest extends AbstractRepositoryTest {
                 .build();
         duplicate.setId(Id.generate().value());
 
-        assertThatThrownBy(() -> jpaRepository.saveAndFlush(duplicate))
+        // when
+        Throwable thrown = catchThrowable(() -> jpaRepository.saveAndFlush(duplicate));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

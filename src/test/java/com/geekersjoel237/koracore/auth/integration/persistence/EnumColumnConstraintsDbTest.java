@@ -12,7 +12,7 @@ import java.util.UUID;
 import static com.geekersjoel237.koracore.shared.integration.persistence.EnumColumnConstraint.allowedValues;
 import static com.geekersjoel237.koracore.shared.integration.persistence.EnumColumnConstraint.namesOf;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class EnumColumnConstraintsDbTest extends AbstractRepositoryTest {
 
@@ -20,26 +20,41 @@ class EnumColumnConstraintsDbTest extends AbstractRepositoryTest {
     private EntityManager em;
 
     @Test
-    void users_role_accepts_exactly_the_roles() {
-        assertThat(allowedValues(em, "users", "ck_users_role"))
-                .isEqualTo(namesOf(Role.values()));
+    void should_accept_exactly_the_roles_in_users_role() {
+        // given
+        var expected = namesOf(Role.values());
+
+        // when
+        var allowed = allowedValues(em, "users", "ck_users_role");
+
+        // then
+        assertThat(allowed).isEqualTo(expected);
     }
 
     @Test
-    void users_status_accepts_exactly_the_user_statuses() {
-        assertThat(allowedValues(em, "users", "ck_users_status"))
-                .isEqualTo(namesOf(UserStatus.values()));
+    void should_accept_exactly_the_user_statuses_in_users_status() {
+        // given
+        var expected = namesOf(UserStatus.values());
+
+        // when
+        var allowed = allowedValues(em, "users", "ck_users_status");
+
+        // then
+        assertThat(allowed).isEqualTo(expected);
     }
 
-    /**
-     * Native SQL on purpose: a save through the repository would only prove that
-     * Hibernate refuses to map an unknown constant. The row has to reach the database
-     * for the constraint to be the thing that says no.
-     */
     @Test
-    void the_database_refuses_a_status_the_domain_does_not_define() {
-        assertThatThrownBy(() -> insertUserWithStatus("SHADOW_BANNED"))
+    void should_refuse_a_status_the_domain_does_not_define() {
+        // given
+        String value = "SHADOW_BANNED";
+
+        // when
+        Throwable thrown = catchThrowable(() -> insertUserWithStatus(value));
+
+        // then
+        assertThat(thrown)
                 .hasStackTraceContaining("violates check constraint")
+                .describedAs("native SQL: the row has to reach the database for the constraint to say no")
                 .hasStackTraceContaining("ck_users_status");
     }
 
