@@ -263,20 +263,12 @@
       "ReverseRequest" : {
         "type" : "object",
         "properties" : {
-          "actorId" : {
-            "type" : "string",
-            "minLength" : 1
-          },
-          "actorRole" : {
-            "type" : "string",
-            "minLength" : 1
-          },
           "reason" : {
             "type" : "string",
             "minLength" : 1
           }
         },
-        "required" : [ "actorId", "actorRole", "reason" ]
+        "required" : [ "reason" ]
       },
       "TransactionResponse" : {
         "type" : "object",

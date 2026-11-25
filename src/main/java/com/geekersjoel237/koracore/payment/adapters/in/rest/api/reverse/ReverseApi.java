@@ -3,6 +3,7 @@ package com.geekersjoel237.koracore.payment.adapters.in.rest.api.reverse;
 import com.geekersjoel237.koracore.payment.adapters.in.rest.api.shared.TransactionResponse;
 import com.geekersjoel237.koracore.shared.adapters.in.rest.CorrelationId;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -10,6 +11,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -48,6 +50,7 @@ public interface ReverseApi {
     @PostMapping("/{txId}/reverse")
     ResponseEntity<TransactionResponse> reverse(
             @PathVariable("txId") String txId,
+            @Parameter(hidden = true) @AuthenticationPrincipal String operatorId,
             @RequestBody @Valid ReverseRequest request,
             @RequestHeader(name = CorrelationId.HEADER, required = false)
             String correlationId);

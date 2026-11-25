@@ -43,9 +43,8 @@ public interface PaymentRequestMapper {
     TransferCommand toCommand(TransferRequest request, String customerId, String correlationId);
 
     @Mapping(target = "transactionId", source = "transactionId")
-    @Mapping(target = "actorId", source = "request.actorId")
-    @Mapping(target = "actorRole", source = "request.actorRole")
+    @Mapping(target = "actorId", source = "operatorId")
     @Mapping(target = "reason", source = "request.reason")
     @Mapping(target = "correlationId", source = "correlationId", qualifiedByName = CORRELATION_ID)
-    ReversePaymentCommand toCommand(ReverseRequest request, String transactionId, String correlationId);
+    ReversePaymentCommand toCommand(ReverseRequest request, String transactionId, String operatorId, String correlationId);
 }

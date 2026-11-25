@@ -509,6 +509,12 @@ named methods and a rollback happens by throwing.
   the request body (`ReverseRequest.java:7`), not from the authenticated token. Any admin can
   record a reversal in another's name, and the history row stores whatever `actorId` was sent.
   `actorRole` is carried to the command and recorded nowhere.
+
+  > **Closed — 2026-11-25.** `ReverseAction` takes the operator from the authenticated principal,
+  > the subject of the access token; `actorId` and `actorRole` left `ReverseRequest`, and
+  > `actorRole`, recorded nowhere, left the command too. `ReverseContractTest` sends a body that
+  > claims another actor and gets the token's; `ReverseE2ETest` reads the history row and finds
+  > the operator of the token.
 - **R-2 · High — no HTTP test.** No e2e test and no contract test call the endpoint; only the
   service is unit-tested. It is outside `api-contract/payments.openapi.json`, and `ReverseApi`
   declares 200, 401 and 403, while the endpoint can also answer 400, 404, 409, 422, 502 and 503.

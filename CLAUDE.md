@@ -343,8 +343,8 @@ Deliberate and tracked. Do not raise them on a PR.
 - Two concurrent exchanges of the same refresh token count as a replay and end the
   session. The mobile client sends one refresh at a time (`mobile/docs/06-architecture.md`).
 - The operator reversal, `POST /admin/payments/{txId}/reverse`, is under contract in
-  `api-contract/admin.openapi.json` since 2026-11-25; its open findings, R-1 and R-3 to R-8
-  of the state of view v3, §9.2, are worked through one by one.
+  `api-contract/admin.openapi.json` since 2026-11-25; its open findings, R-3 to R-8 of the
+  state of view v3, §9.2, are worked through one by one.
 
 ## 10. Key files
 

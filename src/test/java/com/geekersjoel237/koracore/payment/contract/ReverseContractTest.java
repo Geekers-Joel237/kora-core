@@ -33,7 +33,7 @@ class ReverseContractTest {
 
     private static final String TX_ID = "55555555-5555-5555-5555-555555555555";
     private static final String VALID = """
-            {"actorId": "op-001", "actorRole": "OPERATOR", "reason": "customer dispute"}
+            {"reason": "customer dispute"}
             """;
 
     @Autowired
@@ -68,20 +68,22 @@ class ReverseContractTest {
     void the_request_reaches_the_use_case_as_the_operator_s_command() {
         bus.answer(ReversePaymentCommand.class, command -> result("REVERSED"));
 
-        reverse(tokens.admin(), VALID);
+        reverse(tokens.admin(), """
+                {"actorId": "someone-else", "actorRole": "SUPERVISOR", "reason": "customer dispute"}
+                """);
 
         ReversePaymentCommand command = bus.lastDispatched(ReversePaymentCommand.class);
         assertThat(command.transactionId()).isEqualTo(new Id(TX_ID));
-        assertThat(command.actorId()).isEqualTo(new Id("op-001"));
+        assertThat(command.actorId())
+                .describedAs("the operator is the token's subject, whatever the body claims")
+                .isEqualTo(new Id(ContractTokens.ADMIN_ID));
         assertThat(command.reason()).isEqualTo("customer dispute");
         assertThat(command.correlationId()).isEqualTo(new Id(CORRELATION_ID));
     }
 
     @Test
     void a_missing_reason_is_a_400_naming_the_field() {
-        assertMatches("admin/reverse/400-reason-missing", reverse(tokens.admin(), """
-                {"actorId": "op-001", "actorRole": "OPERATOR"}
-                """));
+        assertMatches("admin/reverse/400-reason-missing", reverse(tokens.admin(), "{}"));
     }
 
     @Test

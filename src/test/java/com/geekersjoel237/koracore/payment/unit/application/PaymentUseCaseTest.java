@@ -494,7 +494,7 @@ class PaymentUseCaseTest {
             assertTrue(AMOUNT_10K.equals(before.snapshot().balance().solde()));
 
             reversePayment.execute(new ReversePaymentCommand(
-                    new Id(result.transactionId()), new Id("op-001"), "OPERATOR", "chargeback", new Id("corr-001")));
+                    new Id(result.transactionId()), new Id("op-001"), "chargeback", new Id("corr-001")));
 
             Account after = accountRepo.findByCustomerId(CUST_ID_A).orElseThrow();
             assertTrue(AMOUNT_ZERO.equals(after.snapshot().balance().solde()));
@@ -510,7 +510,7 @@ class PaymentUseCaseTest {
             assertTrue(AMOUNT_5K.equals(midway.snapshot().balance().solde()));
 
             reversePayment.execute(new ReversePaymentCommand(
-                    new Id(cashOutResult.transactionId()), new Id("op-001"), "OPERATOR", "dispute", new Id("corr-002")));
+                    new Id(cashOutResult.transactionId()), new Id("op-001"), "dispute", new Id("corr-002")));
 
             Account after = accountRepo.findByCustomerId(CUST_ID_A).orElseThrow();
             assertTrue(AMOUNT_10K.equals(after.snapshot().balance().solde()));
@@ -524,7 +524,7 @@ class PaymentUseCaseTest {
                     CUST_ID_A, RAW_PIN, AMOUNT_5K, phoneNumberB()));
 
             reversePayment.execute(new ReversePaymentCommand(
-                    new Id(transferResult.transactionId()), new Id("op-001"), "OPERATOR", "fraud", new Id("corr-003")));
+                    new Id(transferResult.transactionId()), new Id("op-001"), "fraud", new Id("corr-003")));
 
             Account accountA = accountRepo.findByCustomerId(CUST_ID_A).orElseThrow();
             Account accountB = accountRepo.findByCustomerId(CUST_ID_B).orElseThrow();
@@ -540,7 +540,7 @@ class PaymentUseCaseTest {
                     new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
 
             reversePayment.execute(new ReversePaymentCommand(
-                    new Id(result.transactionId()), new Id("op-001"), "OPERATOR", "test", new Id("corr-004")));
+                    new Id(result.transactionId()), new Id("op-001"), "test", new Id("corr-004")));
 
             assertDoubleEntryInvariant();
         }
@@ -551,13 +551,13 @@ class PaymentUseCaseTest {
                     new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
 
             reversePayment.execute(new ReversePaymentCommand(
-                    new Id(result.transactionId()), new Id("op-001"), "OPERATOR", "first", new Id("corr-005")));
+                    new Id(result.transactionId()), new Id("op-001"), "first", new Id("corr-005")));
 
             Transaction reversed = transactionRepo.findById(new Id(result.transactionId())).orElseThrow();
             assertEquals(REVERSED, reversed.snapshot().state());
 
             assertThatThrownBy(() -> reversePayment.execute(new ReversePaymentCommand(
-                    new Id(result.transactionId()), new Id("op-001"), "OPERATOR", "second", new Id("corr-006"))))
+                    new Id(result.transactionId()), new Id("op-001"), "second", new Id("corr-006"))))
                     .isInstanceOf(InvalidStateTransitionException.class);
         }
     }
@@ -648,7 +648,7 @@ class PaymentUseCaseTest {
             holdOnWalletA(Amount.of(BigDecimal.valueOf(15_000), "XAF"));
 
             assertThatThrownBy(() -> reversePayment.execute(new ReversePaymentCommand(
-                    new Id(deposit.transactionId()), new Id("op-001"), "OPERATOR", "chargeback", Id.generate())))
+                    new Id(deposit.transactionId()), new Id("op-001"), "chargeback", Id.generate())))
                     .isInstanceOf(InsufficientFundsException.class);
         }
     }
@@ -747,7 +747,7 @@ class PaymentUseCaseTest {
             provider.setBehavior(TIMEOUT_ON_REVERSE);
 
             var result = reversePayment.execute(new ReversePaymentCommand(
-                    transactionId, new Id("op-001"), "OPERATOR", "customer dispute", Id.generate()));
+                    transactionId, new Id("op-001"), "customer dispute", Id.generate()));
 
             assertEquals(UNKNOWN.name(), result.state());
             assertEquals(UNKNOWN, transactionRepo.findById(transactionId).orElseThrow().snapshot().state());
@@ -929,7 +929,7 @@ class PaymentUseCaseTest {
             assertTrue(AMOUNT_5K.equals(walletOf(CUST_ID_A).snapshot().reserved()));
 
             var result = reversePayment.execute(new ReversePaymentCommand(
-                    transactionId, new Id("op-001"), "OPERATOR", "customer dispute", Id.generate()));
+                    transactionId, new Id("op-001"), "customer dispute", Id.generate()));
 
             assertEquals(REVERSED.name(), result.state());
             assertTrue(AMOUNT_ZERO.equals(walletOf(CUST_ID_A).snapshot().reserved()));
@@ -947,7 +947,7 @@ class PaymentUseCaseTest {
             Id transactionId = authorized(TransactionType.CASH_IN, AMOUNT_5K);
 
             var result = reversePayment.execute(new ReversePaymentCommand(
-                    transactionId, new Id("op-001"), "OPERATOR", "provider dispute", Id.generate()));
+                    transactionId, new Id("op-001"), "provider dispute", Id.generate()));
 
             assertEquals(REVERSED.name(), result.state());
             assertTrue(AMOUNT_10K.equals(walletOf(CUST_ID_A).snapshot().balance().solde()));
@@ -962,7 +962,7 @@ class PaymentUseCaseTest {
             authorizationRecordRepo.save(record);
 
             assertThatThrownBy(() -> reversePayment.execute(new ReversePaymentCommand(
-                    transactionId, new Id("op-001"), "OPERATOR", "dispute", Id.generate())))
+                    transactionId, new Id("op-001"), "dispute", Id.generate())))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining(transactionId.value());
         }
@@ -993,7 +993,7 @@ class PaymentUseCaseTest {
             assertTrue(AMOUNT_10K.equals(walletOf(CUST_ID_A).snapshot().balance().solde()));
 
             var result = reversePayment.execute(new ReversePaymentCommand(
-                    transactionId, new Id("op-001"), "OPERATOR", "chargeback", Id.generate()));
+                    transactionId, new Id("op-001"), "chargeback", Id.generate()));
 
             assertEquals(REVERSED.name(), result.state());
             assertTrue(AMOUNT_ZERO.equals(walletOf(CUST_ID_A).snapshot().balance().solde()));
@@ -1013,7 +1013,7 @@ class PaymentUseCaseTest {
                     new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
 
             assertThatThrownBy(() -> reversePayment.execute(new ReversePaymentCommand(
-                    new Id(deposit.transactionId()), new Id("op-001"), "OPERATOR", reason, Id.generate())))
+                    new Id(deposit.transactionId()), new Id("op-001"), reason, Id.generate())))
                     .isInstanceOf(IllegalArgumentException.class);
             assertEquals(COMPLETED, persisted(deposit.transactionId()).snapshot().state());
             assertTrue(AMOUNT_10K.equals(walletOf(CUST_ID_A).snapshot().balance().solde()));
@@ -1030,10 +1030,10 @@ class PaymentUseCaseTest {
                     transactionRepo, historicRepo, ledgerRepository,
                     authorizationRecordRepo, holdRepo, pinEncoder).reversePayment();
             interleaving.beforeExecution(2, () -> reversePayment.execute(new ReversePaymentCommand(
-                    transactionId, new Id("op-002"), "OPERATOR", "chargeback", Id.generate())));
+                    transactionId, new Id("op-002"), "chargeback", Id.generate())));
 
             assertThatThrownBy(() -> slowOperator.execute(new ReversePaymentCommand(
-                    transactionId, new Id("op-001"), "OPERATOR", "chargeback", Id.generate())))
+                    transactionId, new Id("op-001"), "chargeback", Id.generate())))
                     .isInstanceOf(InvalidStateTransitionException.class);
             assertEquals(REVERSED, persisted(deposit.transactionId()).snapshot().state());
             assertEquals(4, persisted(deposit.transactionId()).snapshot().entries().size());
@@ -1043,7 +1043,7 @@ class PaymentUseCaseTest {
         @Test
         void an_unknown_transaction_cannot_be_reversed() {
             assertThatThrownBy(() -> reversePayment.execute(new ReversePaymentCommand(
-                    new Id("trx-ghost"), new Id("op-001"), "OPERATOR", "dispute", Id.generate())))
+                    new Id("trx-ghost"), new Id("op-001"), "dispute", Id.generate())))
                     .isInstanceOf(AccountNotFoundException.class)
                     .hasMessageContaining("trx-ghost");
         }
