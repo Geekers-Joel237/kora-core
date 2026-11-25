@@ -358,9 +358,10 @@ the client sees the final state only, under contract in
 POST /admin/payments/{txId}/reverse
 ```
 
-That is the whole operator surface today, under contract in
-[`api-contract/admin.openapi.json`](../api-contract/admin.openapi.json), a document of its own:
-the mobile client never consumes it. Listing transactions by state — what an operator needs to find a payment
+That is the whole operator surface, and it is closed since 2026-11-25: the endpoint is commented out, so the
+route does not exist and is absent from the published API, until the reversal journey is
+refined. Its contract, [`api-contract/admin.openapi.json`](../api-contract/admin.openapi.json),
+is kept for the reopening; the mobile client never consumes it. Listing transactions by state — what an operator needs to find a payment
 stuck in `UNKNOWN` — arrives with the reconciliation engine (Step 6).
 
 ## 10. Evidence and quality gates

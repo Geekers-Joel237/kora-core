@@ -562,6 +562,14 @@ named methods and a rollback happens by throwing.
 R-1 to R-6 and R-8 come from reading the code at `42090b1`; none was reproduced by an HTTP
 request, because no test drives the endpoint over HTTP (R-2).
 
+> **Endpoint closed — 2026-11-25.** After R-2, R-1 and R-3 were fixed, a refused release raised a
+> question the code cannot answer alone: what a reversal means before and after capture. An
+> authorization release (a void), a post-capture reversal and a post-settlement refund are three
+> operations under one name, and ADR-002 departs from the code on two of them. Until that is
+> refined, `ReverseAction` is commented out with its HTTP tests: the route does not exist and
+> is absent from `/v3/api-docs`. The use case, its unit tests, `api-contract/admin.openapi.json`
+> and `contracts/admin/` stay, ready for the reopening. R-5 to R-8 wait for it.
+
 ### 9.3 The OTP mail, inside the transaction
 
 **N-5 · The one-time code is mailed synchronously, inside the use case's transaction.**

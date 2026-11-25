@@ -109,7 +109,8 @@ declares are exactly the ones its contract tests observe:
 - `PaymentOpenApiContractTest` — [`api-contract/payments.openapi.json`](../../api-contract/payments.openapi.json),
   the customer journey the mobile client consumes, against `contracts/payment/`;
 - `AdminOpenApiContractTest` — [`api-contract/admin.openapi.json`](../../api-contract/admin.openapi.json),
-  the operator surface, against `contracts/admin/`.
+  the operator surface, against `contracts/admin/`. Commented out, with the reversal endpoint,
+  since 2026-11-25.
 
 A path variable is matched to its template: `/admin/payments/{txId}/reverse` declares what
 `/admin/payments/5555…/reverse` observes.
