@@ -49,11 +49,13 @@ class ModuleBoundariesTest {
                     "TransferService", "UseCaseConfiguration")));
 
     @Test
-    void the_kernel_names_no_module() {
+    void should_name_no_module_from_the_kernel() {
+        // given
         Stream<Path> kernelSources = Stream.concat(
                 javaFilesUnder(ROOT.resolve("shared")),
                 KERNEL_TEST_ROOTS.stream().flatMap(ModuleBoundariesTest::javaFilesUnder));
 
+        // when
         List<String> offenders = kernelSources
                 .flatMap(file -> ourImports(file).stream()
                         .filter(imported -> {
@@ -63,16 +65,24 @@ class ModuleBoundariesTest {
                         .map(imported -> relative(file) + "  ->  " + imported))
                 .toList();
 
+        // then
         assertThat(offenders)
                 .describedAs("shared/ is the kernel: it names auth and payment nowhere")
                 .isEmpty();
     }
 
     @Test
-    void the_business_modules_reach_into_each_other_exactly_where_recorded() {
-        assertThat(actualCouplings())
+    void should_let_the_business_modules_reach_into_each_other_exactly_where_recorded() {
+        // given
+        Map<String, Set<String>> recorded = RECORDED;
+
+        // when
+        Map<String, Set<String>> actual = actualCouplings();
+
+        // then
+        assertThat(actual)
                 .describedAs("a coupling appeared or disappeared; update this list and say why")
-                .isEqualTo(RECORDED);
+                .isEqualTo(recorded);
     }
 
     private static Map<String, Set<String>> actualCouplings() {

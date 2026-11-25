@@ -36,7 +36,7 @@ import java.math.BigDecimal;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 /**
  * Only TX-2 is replayed on a lost race. Retrying the whole use case would authorize and
@@ -85,11 +85,14 @@ class RetryScopeTest {
     }
 
     @Test
-    void a_lost_race_on_the_second_transaction_does_not_charge_the_customer_twice() {
+    void should_not_charge_the_customer_twice_when_the_second_transaction_loses_a_race() {
+        // given
         var boundary = new LosingRacesBoundary(TX_2, 1);
 
+        // when
         var result = cashIn(boundary, UseCaseFixtures.IMMEDIATE_RETRY).execute(deposit());
 
+        // then
         assertThat(result.state())
                 .describedAs("the retry must still produce a completed payment")
                 .isEqualTo("COMPLETED");
@@ -102,10 +105,15 @@ class RetryScopeTest {
     }
 
     @Test
-    void a_race_lost_on_every_attempt_gives_up_after_waiting_between_the_attempts() {
+    void should_give_up_after_waiting_between_the_attempts_when_every_race_is_lost() {
+        // given
         var boundary = new LosingRacesBoundary(TX_2, Integer.MAX_VALUE);
 
-        assertThatThrownBy(() -> cashIn(boundary, RetryPolicy.defaults()).execute(deposit()))
+        // when
+        Throwable thrown = catchThrowable(() -> cashIn(boundary, RetryPolicy.defaults()).execute(deposit()));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(RetryExhaustedException.class)
                 .hasCauseInstanceOf(ConcurrentUpdateException.class);
         assertThat(boundary.lostRaces()).isEqualTo(5);
@@ -113,10 +121,15 @@ class RetryScopeTest {
     }
 
     @Test
-    void a_retry_interrupted_while_waiting_gives_up_and_keeps_the_interruption() {
+    void should_give_up_and_keep_the_interruption_when_interrupted_while_waiting() {
+        // given
         var boundary = new LosingRacesBoundary(TX_2, Integer.MAX_VALUE).interruptingOnLoss();
 
-        assertThatThrownBy(() -> cashIn(boundary, RetryPolicy.defaults()).execute(deposit()))
+        // when
+        Throwable thrown = catchThrowable(() -> cashIn(boundary, RetryPolicy.defaults()).execute(deposit()));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(RetryExhaustedException.class)
                 .hasMessageContaining("Interrupted")
                 .hasCauseInstanceOf(InterruptedException.class);
@@ -125,9 +138,15 @@ class RetryScopeTest {
     }
 
     @Test
-    void a_retry_policy_makes_at_least_one_attempt() {
-        assertThatThrownBy(() -> new RetryPolicy(0, 0L))
-                .isInstanceOf(IllegalArgumentException.class);
+    void should_make_at_least_one_attempt() {
+        // given
+        int noAttempt = 0;
+
+        // when
+        Throwable thrown = catchThrowable(() -> new RetryPolicy(noAttempt, 0L));
+
+        // then
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
     }
 
     private static final class LosingRacesBoundary implements TransactionBoundary {

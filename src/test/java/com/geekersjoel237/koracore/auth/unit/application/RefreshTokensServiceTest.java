@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Clock;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class RefreshTokensServiceTest {
 
@@ -49,60 +49,89 @@ class RefreshTokensServiceTest {
         return new RefreshTokensCommand(Id.generate(), RefreshToken.of(value));
     }
 
+    private static String refreshValue(Tokens tokens) {
+        return tokens.refreshToken().token().value();
+    }
+
     @Test
     void should_issue_a_new_pair_for_a_refresh_token() {
+        // given
         Tokens tokens = loggedIn(aUser());
 
-        Tokens renewed = service.execute(refreshWith(tokens.refreshToken().token().value()));
+        // when
+        Tokens renewed = service.execute(refreshWith(refreshValue(tokens)));
 
+        // then
         assertThat(tokenIssuer.holderOf(renewed.refreshToken().token())).isEqualTo(USER_ID);
         assertThat(renewed.refreshToken().token()).isNotEqualTo(tokens.refreshToken().token());
     }
 
     @Test
     void should_end_the_session_when_a_spent_refresh_token_is_replayed() {
+        // given
         Tokens tokens = loggedIn(aUser());
-        Tokens renewed = service.execute(refreshWith(tokens.refreshToken().token().value()));
+        Tokens renewed = service.execute(refreshWith(refreshValue(tokens)));
 
-        assertThatThrownBy(() -> service.execute(refreshWith(tokens.refreshToken().token().value())))
-                .isInstanceOf(InvalidTokenException.class);
-        assertThatThrownBy(() -> service.execute(refreshWith(renewed.refreshToken().token().value())))
+        // when
+        Throwable replayed = catchThrowable(() -> service.execute(refreshWith(refreshValue(tokens))));
+        Throwable successor = catchThrowable(() -> service.execute(refreshWith(refreshValue(renewed))));
+
+        // then
+        assertThat(replayed).isInstanceOf(InvalidTokenException.class);
+        assertThat(successor)
+                .describedAs("a replay ends the whole family, the renewed token included")
                 .isInstanceOf(InvalidTokenException.class);
     }
 
     @Test
     void should_refuse_an_access_token_presented_as_refresh_token() {
+        // given
         Tokens tokens = loggedIn(aUser());
 
-        assertThatThrownBy(() -> service.execute(refreshWith(tokens.accessToken().token().value())))
-                .isInstanceOf(InvalidTokenException.class);
+        // when
+        Throwable thrown = catchThrowable(() -> service.execute(refreshWith(tokens.accessToken().token().value())));
+
+        // then
+        assertThat(thrown).isInstanceOf(InvalidTokenException.class);
     }
 
     @Test
     void should_refuse_a_token_the_issuer_does_not_recognise() {
+        // given
         loggedIn(aUser());
 
-        assertThatThrownBy(() -> service.execute(refreshWith("forged")))
-                .isInstanceOf(InvalidTokenException.class);
+        // when
+        Throwable thrown = catchThrowable(() -> service.execute(refreshWith("forged")));
+
+        // then
+        assertThat(thrown).isInstanceOf(InvalidTokenException.class);
     }
 
     @Test
     void should_refuse_a_refresh_token_whose_user_is_gone() {
+        // given
         Tokens tokens = loggedIn(aUser());
         users.reset();
 
-        assertThatThrownBy(() -> service.execute(refreshWith(tokens.refreshToken().token().value())))
-                .isInstanceOf(CustomerNotFoundException.class);
+        // when
+        Throwable thrown = catchThrowable(() -> service.execute(refreshWith(refreshValue(tokens))));
+
+        // then
+        assertThat(thrown).isInstanceOf(CustomerNotFoundException.class);
     }
 
     @Test
     void should_not_renew_access_for_a_suspended_user() {
+        // given
         User user = aUser();
         Tokens tokens = loggedIn(user);
         user.suspend();
         users.save(user);
 
-        assertThatThrownBy(() -> service.execute(refreshWith(tokens.refreshToken().token().value())))
-                .isInstanceOf(UserNotActiveException.class);
+        // when
+        Throwable thrown = catchThrowable(() -> service.execute(refreshWith(refreshValue(tokens))));
+
+        // then
+        assertThat(thrown).isInstanceOf(UserNotActiveException.class);
     }
 }

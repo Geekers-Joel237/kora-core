@@ -35,9 +35,8 @@ import com.geekersjoel237.koracore.auth.adapters.out.security.CustomerPinVerifie
 import com.geekersjoel237.koracore.auth.domain.vo.OtpCode;
 import java.time.Duration;
 
-import static java.time.temporal.ChronoUnit.*;
-import static org.assertj.core.api.Assertions.*;
-import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class AuthServiceTest {
 
@@ -95,81 +94,137 @@ class AuthServiceTest {
 
     @Test
     void should_not_throw_when_pin_is_correct() {
+        // given
         customerRepo.save(buildCustomerWithPin(RAW_PIN));
-        assertThatNoException().isThrownBy(() -> pinVerifier.verify(CUST_ID, RAW_PIN));
+
+        // when
+        Throwable thrown = catchThrowable(() -> pinVerifier.verify(CUST_ID, RAW_PIN));
+
+        // then
+        assertThat(thrown).isNull();
     }
 
     @Test
     void should_throw_pin_validation_exception_when_pin_is_wrong() {
+        // given
         customerRepo.save(buildCustomerWithPin(RAW_PIN));
-        assertThatThrownBy(() -> pinVerifier.verify(CUST_ID, Pin.of("wrong!")))
-                .isInstanceOf(PinValidationException.class);
+
+        // when
+        Throwable thrown = catchThrowable(() -> pinVerifier.verify(CUST_ID, Pin.of("wrong!")));
+
+        // then
+        assertThat(thrown).isInstanceOf(PinValidationException.class);
     }
 
     @Test
     void should_throw_illegal_argument_exception_when_pin_is_null() {
-        assertThatThrownBy(() -> pinVerifier.verify(CUST_ID, null))
-                .isInstanceOf(IllegalArgumentException.class);
+        // given
+        Pin noPin = null;
+
+        // when
+        Throwable thrown = catchThrowable(() -> pinVerifier.verify(CUST_ID, noPin));
+
+        // then
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void should_throw_customer_not_found_exception_when_customer_is_unknown() {
-        assertThatThrownBy(() -> pinVerifier.verify(new Id("ghost"), RAW_PIN))
-                .isInstanceOf(CustomerNotFoundException.class);
+        // given
+        Id ghost = new Id("ghost");
+
+        // when
+        Throwable thrown = catchThrowable(() -> pinVerifier.verify(ghost, RAW_PIN));
+
+        // then
+        assertThat(thrown).isInstanceOf(CustomerNotFoundException.class);
     }
 
     @Test
     void should_generate_six_digit_numeric_otp() {
-        String code = issueAndReadCode();
-        assertNotNull(code);
-        assertTrue(code.matches("\\d{6}"));
+        // given
+        String email = EMAIL;
+
+        // when
+        otpChallenge.issue(email, PURPOSE);
+
+        // then
+        assertThat(codeInTheMailTo(email)).matches("\\d{6}");
     }
 
     @Test
     void should_generate_different_codes_on_successive_calls() {
+        // given
         Set<String> codes = new HashSet<>();
-        for (int i = 0; i < 10; i++) {
+
+        // when
+        for (int i = 0; i < 10; i++)
             codes.add(issueAndReadCode());
-        }
-        assertTrue(codes.size() > 1);
+
+        // then
+        assertThat(codes).hasSizeGreaterThan(1);
     }
 
     @Test
     void should_not_throw_and_delete_otp_after_successful_verify() {
+        // given
         String code = issueAndReadCode();
-        assertThatNoException().isThrownBy(() -> otpChallenge.consume(EMAIL, OtpCode.of(code)));
-        assertTrue(otpCodes.get("otp:" + EMAIL).isEmpty());
+
+        // when
+        Throwable thrown = catchThrowable(() -> otpChallenge.consume(EMAIL, OtpCode.of(code)));
+
+        // then
+        assertThat(thrown).isNull();
+        assertThat(otpCodes.get("otp:" + EMAIL)).isEmpty();
     }
 
     @Test
     void should_throw_invalid_otp_exception_when_code_is_wrong() {
+        // given
         otpChallenge.issue(EMAIL, PURPOSE);
-        assertThatThrownBy(() -> otpChallenge.consume(EMAIL, OtpCode.of("000000")))
-                .isInstanceOf(InvalidOtpException.class);
+
+        // when
+        Throwable thrown = catchThrowable(() -> otpChallenge.consume(EMAIL, OtpCode.of("000000")));
+
+        // then
+        assertThat(thrown).isInstanceOf(InvalidOtpException.class);
     }
 
     @Test
     void should_throw_otp_expired_exception_when_key_is_absent() {
-        assertThatThrownBy(() -> otpChallenge.consume(EMAIL, OtpCode.of("123456")))
-                .isInstanceOf(OtpExpiredException.class);
+        // given
+        OtpCode neverIssued = OtpCode.of("123456");
+
+        // when
+        Throwable thrown = catchThrowable(() -> otpChallenge.consume(EMAIL, neverIssued));
+
+        // then
+        assertThat(thrown).isInstanceOf(OtpExpiredException.class);
     }
 
     @Test
     void should_throw_otp_expired_exception_when_otp_is_expired() {
-        otpChallenge.issue(EMAIL, PURPOSE);
-        String code = codeInTheMailTo(EMAIL);
-
+        // given
+        String code = issueAndReadCode();
         clock.advance(OTP_VALIDITY.plusSeconds(1));
 
-        assertThatThrownBy(() -> otpChallenge.consume(EMAIL, OtpCode.of(code)))
-                .isInstanceOf(OtpExpiredException.class);
+        // when
+        Throwable thrown = catchThrowable(() -> otpChallenge.consume(EMAIL, OtpCode.of(code)));
+
+        // then
+        assertThat(thrown).isInstanceOf(OtpExpiredException.class);
     }
 
     @Test
     void should_throw_otp_expired_exception_when_otp_already_consumed() {
+        // given
         String code = issueAndReadCode();
         otpChallenge.consume(EMAIL, OtpCode.of(code));
-        assertThatThrownBy(() -> otpChallenge.consume(EMAIL, OtpCode.of(code)))
-                .isInstanceOf(OtpExpiredException.class);
+
+        // when
+        Throwable thrown = catchThrowable(() -> otpChallenge.consume(EMAIL, OtpCode.of(code)));
+
+        // then
+        assertThat(thrown).isInstanceOf(OtpExpiredException.class);
     }
 }

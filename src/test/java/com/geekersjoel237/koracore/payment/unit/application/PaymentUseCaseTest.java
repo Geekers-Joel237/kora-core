@@ -82,7 +82,7 @@ import static com.geekersjoel237.koracore.payment.unit.doubles.InMemoryPaymentPr
 import static com.geekersjoel237.koracore.payment.unit.doubles.InMemoryPaymentProviderAdapter.Behavior.TIMEOUT_ON_CAPTURE;
 import static com.geekersjoel237.koracore.payment.unit.doubles.InMemoryPaymentProviderAdapter.Behavior.TIMEOUT_ON_REVERSE;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -216,9 +216,13 @@ class PaymentUseCaseTest {
 
     @Test
     void should_complete_cash_in_when_provider_succeeds() {
+        // given
         CashInCommand cmd = new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD);
+
+        // when
         var result = cashIn.execute(cmd);
 
+        // then
         assertEquals(COMPLETED.name(), result.state());
         assertEquals(2, persisted(result.transactionId()).snapshot().entries().size());
         assertEquals(1, transactionRepo.count());
@@ -248,10 +252,14 @@ class PaymentUseCaseTest {
 
     @Test
     void should_fail_cash_in_and_keep_balance_unchanged_when_provider_fails() {
+        // given
         provider.setBehavior(FAIL);
         CashInCommand cmd = new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD);
+
+        // when
         var result = cashIn.execute(cmd);
 
+        // then
         assertEquals(AUTHORIZATION_FAILED.name(), result.state());
         assertEquals(0, persisted(result.transactionId()).snapshot().entries().size());
 
@@ -271,44 +279,67 @@ class PaymentUseCaseTest {
 
     @Test
     void should_throw_pin_validation_exception_and_persist_nothing_when_pin_is_wrong() {
+        // given
         CashInCommand cmd = new CashInCommand(Id.generate(), CUST_ID_A, Pin.of("wrong"), AMOUNT_10K, PAYMENT_METHOD);
-        assertThatThrownBy(() -> cashIn.execute(cmd))
-                .isInstanceOf(PinValidationException.class);
+
+        // when
+        Throwable thrown = catchThrowable(() -> cashIn.execute(cmd));
+
+        // then
+        assertThat(thrown).isInstanceOf(PinValidationException.class);
         assertEquals(0, transactionRepo.count());
     }
 
     @Test
     void should_throw_customer_not_found_exception_and_persist_nothing_when_account_missing() {
+        // given
         CashInCommand cmd = new CashInCommand(Id.generate(), new Id("ghost"), RAW_PIN, AMOUNT_10K, PAYMENT_METHOD);
-        assertThatThrownBy(() -> cashIn.execute(cmd))
-                .isInstanceOf(CustomerNotFoundException.class);
+
+        // when
+        Throwable thrown = catchThrowable(() -> cashIn.execute(cmd));
+
+        // then
+        assertThat(thrown).isInstanceOf(CustomerNotFoundException.class);
         assertEquals(0, transactionRepo.count());
     }
 
     @Test
     void should_throw_account_suspended_exception_and_persist_nothing_when_customer_suspended() {
+        // given
         suspendCustomerA();
         CashInCommand cmd = new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD);
-        assertThatThrownBy(() -> cashIn.execute(cmd))
-                .isInstanceOf(AccountSuspendedException.class);
+
+        // when
+        Throwable thrown = catchThrowable(() -> cashIn.execute(cmd));
+
+        // then
+        assertThat(thrown).isInstanceOf(AccountSuspendedException.class);
         assertEquals(0, transactionRepo.count());
     }
 
     @Test
     void should_throw_illegal_argument_exception_and_persist_nothing_when_amount_is_zero() {
+        // given
         CashInCommand cmd = new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_ZERO, PAYMENT_METHOD);
-        assertThatThrownBy(() -> cashIn.execute(cmd))
-                .isInstanceOf(IllegalArgumentException.class);
+
+        // when
+        Throwable thrown = catchThrowable(() -> cashIn.execute(cmd));
+
+        // then
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
         assertEquals(0, transactionRepo.count());
     }
 
     @Test
     void should_complete_cash_out_when_provider_succeeds() {
+        // given
         cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
 
+        // when
         var result = cashOut.execute(
                 new CashOutCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD));
 
+        // then
         assertEquals(COMPLETED.name(), result.state());
         Account account = accountRepo.findByCustomerId(CUST_ID_A).orElseThrow();
         assertTrue(AMOUNT_5K.equals(account.snapshot().balance().solde()));
@@ -318,12 +349,15 @@ class PaymentUseCaseTest {
 
     @Test
     void should_fail_cash_out_and_restore_balance_when_provider_fails() {
+        // given
         cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
         provider.setBehavior(FAIL);
 
+        // when
         var result = cashOut.execute(
                 new CashOutCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD));
 
+        // then
         assertEquals(AUTHORIZATION_FAILED.name(), result.state());
         Account account = accountRepo.findByCustomerId(CUST_ID_A).orElseThrow();
         assertTrue(AMOUNT_10K.equals(account.snapshot().balance().solde()));
@@ -332,30 +366,43 @@ class PaymentUseCaseTest {
 
     @Test
     void should_throw_insufficient_funds_exception_and_persist_nothing_when_balance_too_low() {
-        assertThatThrownBy(() -> cashOut.execute(
-                new CashOutCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD)))
-                .isInstanceOf(InsufficientFundsException.class);
+        // given
+        CashOutCommand cmd = new CashOutCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD);
+
+        // when
+        Throwable thrown = catchThrowable(() -> cashOut.execute(cmd));
+
+        // then
+        assertThat(thrown).isInstanceOf(InsufficientFundsException.class);
         assertEquals(0, transactionRepo.count());
     }
 
     @Test
     void should_throw_pin_validation_exception_and_persist_nothing_on_cash_out_wrong_pin() {
+        // given
         cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
-        assertThatThrownBy(() -> cashOut.execute(
-                new CashOutCommand(Id.generate(), CUST_ID_A, Pin.of("wrong"), AMOUNT_5K, PAYMENT_METHOD)))
-                .isInstanceOf(PinValidationException.class);
+        CashOutCommand cmd = new CashOutCommand(Id.generate(), CUST_ID_A, Pin.of("wrong"), AMOUNT_5K, PAYMENT_METHOD);
+
+        // when
+        Throwable thrown = catchThrowable(() -> cashOut.execute(cmd));
+
+        // then
+        assertThat(thrown).isInstanceOf(PinValidationException.class);
         assertEquals(1, transactionRepo.count());
     }
 
     @Test
     void should_complete_transfer_and_update_both_balances_when_provider_succeeds() {
+        // given
         preloadCustomerB();
         cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
         provider.reset();
 
-        var result = transfer.execute(new TransferCommand(Id.generate(), 
+        // when
+        var result = transfer.execute(new TransferCommand(Id.generate(),
                 CUST_ID_A, RAW_PIN, AMOUNT_5K, phoneNumberB()));
 
+        // then
         assertEquals(COMPLETED.name(), result.state());
 
         Account accountA = accountRepo.findByCustomerId(CUST_ID_A).orElseThrow();
@@ -372,13 +419,16 @@ class PaymentUseCaseTest {
 
     @Test
     void should_restore_balances_when_transfer_fails_due_to_insufficient_funds() {
+        // given
         preloadCustomerB();
         cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD));
+        TransferCommand cmd = new TransferCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, phoneNumberB());
 
-        assertThatThrownBy(() -> transfer.execute(new TransferCommand(Id.generate(), 
-                CUST_ID_A, RAW_PIN, AMOUNT_10K, phoneNumberB())))
-                .isInstanceOf(InsufficientFundsException.class);
+        // when
+        Throwable thrown = catchThrowable(() -> transfer.execute(cmd));
 
+        // then
+        assertThat(thrown).isInstanceOf(InsufficientFundsException.class);
         assertEquals(1, transactionRepo.count());
         Account accountA = accountRepo.findByCustomerId(CUST_ID_A).orElseThrow();
         Account accountB = accountRepo.findByCustomerId(CUST_ID_B).orElseThrow();
@@ -389,12 +439,15 @@ class PaymentUseCaseTest {
 
     @Test
     void should_complete_transfer_and_record_correct_history() {
+        // given
         preloadCustomerB();
         cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
 
-        var result = transfer.execute(new TransferCommand(Id.generate(), 
+        // when
+        var result = transfer.execute(new TransferCommand(Id.generate(),
                 CUST_ID_A, RAW_PIN, AMOUNT_5K, phoneNumberB()));
 
+        // then
         assertEquals(COMPLETED.name(), result.state());
 
         List<TrxStateHistoric> history =
@@ -419,68 +472,106 @@ class PaymentUseCaseTest {
 
     @Test
     void should_throw_account_not_found_when_recipient_phone_unknown() {
-        assertThatThrownBy(() -> transfer.execute(new TransferCommand(Id.generate(), 
-                CUST_ID_A, RAW_PIN, AMOUNT_5K, PhoneNumber.of("+225", "0000000000"))))
-                .isInstanceOf(AccountNotFoundException.class);
+        // given
+        PhoneNumber unknown = PhoneNumber.of("+225", "0000000000");
+
+        // when
+        Throwable thrown = catchThrowable(() -> transfer.execute(new TransferCommand(Id.generate(),
+                CUST_ID_A, RAW_PIN, AMOUNT_5K, unknown)));
+
+        // then
+        assertThat(thrown).isInstanceOf(AccountNotFoundException.class);
     }
 
     @Test
     void should_throw_account_suspended_when_recipient_is_suspended() {
+        // given
         preloadCustomerB();
         suspendCustomerB();
-        assertThatThrownBy(() -> transfer.execute(new TransferCommand(Id.generate(), 
-                CUST_ID_A, RAW_PIN, AMOUNT_5K, phoneNumberB())))
-                .isInstanceOf(AccountSuspendedException.class);
+
+        // when
+        Throwable thrown = catchThrowable(() -> transfer.execute(new TransferCommand(Id.generate(),
+                CUST_ID_A, RAW_PIN, AMOUNT_5K, phoneNumberB())));
+
+        // then
+        assertThat(thrown).isInstanceOf(AccountSuspendedException.class);
     }
 
     @Test
     void should_throw_self_transfer_exception_when_sender_equals_recipient() {
-        // Funded first: an empty wallet is refused on funds before the self-transfer check.
+        // given
         cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
 
-        assertThatThrownBy(() -> transfer.execute(new TransferCommand(Id.generate(),
-                CUST_ID_A, RAW_PIN, AMOUNT_5K, phoneNumberA())))
+        // when
+        Throwable thrown = catchThrowable(() -> transfer.execute(new TransferCommand(Id.generate(),
+                CUST_ID_A, RAW_PIN, AMOUNT_5K, phoneNumberA())));
+
+        // then
+        assertThat(thrown)
+                .describedAs("funded first: an empty wallet is refused on funds before the self-transfer check")
                 .isInstanceOf(SelfTransferException.class);
     }
 
     @Test
     void should_throw_insufficient_funds_exception_when_balance_too_low_for_transfer() {
+        // given
         preloadCustomerB();
-        assertThatThrownBy(() -> transfer.execute(new TransferCommand(Id.generate(), 
-                CUST_ID_A, RAW_PIN, AMOUNT_5K, phoneNumberB())))
-                .isInstanceOf(InsufficientFundsException.class);
+
+        // when
+        Throwable thrown = catchThrowable(() -> transfer.execute(new TransferCommand(Id.generate(),
+                CUST_ID_A, RAW_PIN, AMOUNT_5K, phoneNumberB())));
+
+        // then
+        assertThat(thrown).isInstanceOf(InsufficientFundsException.class);
     }
 
     @Test
     void should_return_zero_balance_for_new_customer_account() {
-        BalanceResult balance = getBalance.execute(new BalanceQuery(CUST_ID_A));
+        // given
+        BalanceQuery query = new BalanceQuery(CUST_ID_A);
 
+        // when
+        BalanceResult balance = getBalance.execute(query);
+
+        // then
         assertTrue(AMOUNT_ZERO.equals(balance.balance()));
     }
 
     @Test
     void should_return_balance_reflecting_cash_in() {
+        // given
         cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
 
+        // when
         BalanceResult balance = getBalance.execute(new BalanceQuery(CUST_ID_A));
 
+        // then
         assertTrue(AMOUNT_10K.equals(balance.balance()));
     }
 
     @Test
     void should_return_balance_reflecting_cash_in_then_cash_out() {
+        // given
         cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
         cashOut.execute(new CashOutCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD));
 
+        // when
         BalanceResult balance = getBalance.execute(new BalanceQuery(CUST_ID_A));
 
+        // then
         assertTrue(AMOUNT_5K.equals(balance.balance()));
     }
 
     @Test
     void should_throw_account_not_found_when_customer_has_no_account() {
-        assertThatThrownBy(() -> getBalance.execute(new BalanceQuery(new Id("ghost-customer"))))
-                .isInstanceOf(AccountNotFoundException.class);
+        // given
+        BalanceQuery query = new BalanceQuery(new Id("ghost-customer"));
+
+        // when
+        Throwable thrown = catchThrowable(() -> getBalance.execute(query));
+
+        // then
+        assertThat(thrown).isInstanceOf(AccountNotFoundException.class);
     }
 
     @Nested
@@ -488,45 +579,52 @@ class PaymentUseCaseTest {
 
         @Test
         void should_debit_customer_and_restore_zero_balance_when_cash_in_reversed() {
+            // given
             var result = cashIn.execute(
                     new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
-
             Account before = accountRepo.findByCustomerId(CUST_ID_A).orElseThrow();
             assertTrue(AMOUNT_10K.equals(before.snapshot().balance().solde()));
 
+            // when
             reversePayment.execute(new ReversePaymentCommand(
                     new Id(result.transactionId()), new Id("op-001"), "chargeback", new Id("corr-001")));
 
+            // then
             Account after = accountRepo.findByCustomerId(CUST_ID_A).orElseThrow();
             assertTrue(AMOUNT_ZERO.equals(after.snapshot().balance().solde()));
         }
 
         @Test
         void should_credit_customer_and_restore_original_balance_when_cash_out_reversed() {
+            // given
             cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
             var cashOutResult = cashOut.execute(
                     new CashOutCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD));
-
             Account midway = accountRepo.findByCustomerId(CUST_ID_A).orElseThrow();
             assertTrue(AMOUNT_5K.equals(midway.snapshot().balance().solde()));
 
+            // when
             reversePayment.execute(new ReversePaymentCommand(
                     new Id(cashOutResult.transactionId()), new Id("op-001"), "dispute", new Id("corr-002")));
 
+            // then
             Account after = accountRepo.findByCustomerId(CUST_ID_A).orElseThrow();
             assertTrue(AMOUNT_10K.equals(after.snapshot().balance().solde()));
         }
 
         @Test
         void should_credit_sender_and_debit_receiver_when_p2p_reversed() {
+            // given
             preloadCustomerB();
             cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
-            var transferResult = transfer.execute(new TransferCommand(Id.generate(), 
+            var transferResult = transfer.execute(new TransferCommand(Id.generate(),
                     CUST_ID_A, RAW_PIN, AMOUNT_5K, phoneNumberB()));
 
+            // when
             reversePayment.execute(new ReversePaymentCommand(
                     new Id(transferResult.transactionId()), new Id("op-001"), "fraud", new Id("corr-003")));
 
+            // then
             Account accountA = accountRepo.findByCustomerId(CUST_ID_A).orElseThrow();
             Account accountB = accountRepo.findByCustomerId(CUST_ID_B).orElseThrow();
             assertTrue(AMOUNT_10K.equals(accountA.snapshot().balance().solde()),
@@ -536,30 +634,35 @@ class PaymentUseCaseTest {
         }
 
         @Test
-        void double_entry_invariant_holds_across_cash_in_and_reversal() {
+        void should_hold_the_double_entry_invariant_across_cash_in_and_reversal() {
+            // given
             var result = cashIn.execute(
                     new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
 
+            // when
             reversePayment.execute(new ReversePaymentCommand(
                     new Id(result.transactionId()), new Id("op-001"), "test", new Id("corr-004")));
 
+            // then
             assertDoubleEntryInvariant();
         }
 
         @Test
         void should_throw_invalid_state_transition_when_reversing_already_reversed_transaction() {
+            // given
             var result = cashIn.execute(
                     new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
-
             reversePayment.execute(new ReversePaymentCommand(
                     new Id(result.transactionId()), new Id("op-001"), "first", new Id("corr-005")));
-
             Transaction reversed = transactionRepo.findById(new Id(result.transactionId())).orElseThrow();
             assertEquals(REVERSED, reversed.snapshot().state());
 
-            assertThatThrownBy(() -> reversePayment.execute(new ReversePaymentCommand(
-                    new Id(result.transactionId()), new Id("op-001"), "second", new Id("corr-006"))))
-                    .isInstanceOf(InvalidStateTransitionException.class);
+            // when
+            Throwable thrown = catchThrowable(() -> reversePayment.execute(new ReversePaymentCommand(
+                    new Id(result.transactionId()), new Id("op-001"), "second", new Id("corr-006"))));
+
+            // then
+            assertThat(thrown).isInstanceOf(InvalidStateTransitionException.class);
         }
     }
 
@@ -588,69 +691,95 @@ class PaymentUseCaseTest {
         }
 
         @Test
-        void a_completed_cash_out_leaves_no_active_hold() {
-            var result = cashOut(AMOUNT_5K);
+        void should_leave_no_active_hold_after_a_completed_cash_out() {
+            // given
+            Amount amount = AMOUNT_5K;
 
+            // when
+            var result = cashOut(amount);
+
+            // then
             assertEquals(COMPLETED.name(), result.state());
             assertTrue(AMOUNT_ZERO.equals(heldOnWalletA()));
         }
 
         @Test
-        void a_cash_out_refused_at_authorization_releases_its_hold() {
+        void should_release_the_hold_of_a_cash_out_refused_at_authorization() {
+            // given
             provider.setBehavior(FAIL);
 
+            // when
             var result = cashOut(AMOUNT_5K);
 
+            // then
             assertEquals(AUTHORIZATION_FAILED.name(), result.state());
             assertTrue(AMOUNT_ZERO.equals(heldOnWalletA()));
         }
 
         @Test
-        void a_cash_out_failed_at_capture_releases_its_hold() {
+        void should_release_the_hold_of_a_cash_out_failed_at_capture() {
+            // given
             provider.setBehavior(FAIL_ON_CAPTURE);
 
+            // when
             cashOut(AMOUNT_5K);
 
+            // then
             assertTrue(AMOUNT_ZERO.equals(heldOnWalletA()));
         }
 
         @Test
-        void a_cash_out_cannot_spend_held_funds() {
+        void should_not_let_a_cash_out_spend_held_funds() {
+            // given
             holdOnWalletA(AMOUNT_10K);
 
-            assertThatThrownBy(() -> cashOut(AMOUNT_5K))
-                    .isInstanceOf(InsufficientFundsException.class);
+            // when
+            Throwable thrown = catchThrowable(() -> cashOut(AMOUNT_5K));
+
+            // then
+            assertThat(thrown).isInstanceOf(InsufficientFundsException.class);
         }
 
         @Test
-        void a_transfer_cannot_spend_held_funds() {
+        void should_not_let_a_transfer_spend_held_funds() {
+            // given
             preloadCustomerB();
             holdOnWalletA(AMOUNT_10K);
 
-            assertThatThrownBy(() -> transfer.execute(new TransferCommand(Id.generate(),
-                    CUST_ID_A, RAW_PIN, AMOUNT_5K, phoneNumberB())))
-                    .isInstanceOf(InsufficientFundsException.class);
+            // when
+            Throwable thrown = catchThrowable(() -> transfer.execute(new TransferCommand(Id.generate(),
+                    CUST_ID_A, RAW_PIN, AMOUNT_5K, phoneNumberB())));
+
+            // then
+            assertThat(thrown).isInstanceOf(InsufficientFundsException.class);
         }
 
         @Test
-        void the_balance_reports_what_is_available_beside_the_ledger_balance() {
+        void should_report_what_is_available_beside_the_ledger_balance() {
+            // given
             holdOnWalletA(AMOUNT_5K);
 
+            // when
             BalanceResult balance = getBalance.execute(new BalanceQuery(CUST_ID_A));
 
+            // then
             assertTrue(AMOUNT_10K.equals(balance.balance()));
             assertTrue(AMOUNT_5K.equals(balance.available()));
         }
 
         @Test
-        void a_reversal_cannot_take_back_funds_held_by_an_in_flight_debit() {
+        void should_not_let_a_reversal_take_back_funds_held_by_an_in_flight_debit() {
+            // given
             var deposit = cashIn.execute(
                     new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
             holdOnWalletA(Amount.of(BigDecimal.valueOf(15_000), "XAF"));
 
-            assertThatThrownBy(() -> reversePayment.execute(new ReversePaymentCommand(
-                    new Id(deposit.transactionId()), new Id("op-001"), "chargeback", Id.generate())))
-                    .isInstanceOf(InsufficientFundsException.class);
+            // when
+            Throwable thrown = catchThrowable(() -> reversePayment.execute(new ReversePaymentCommand(
+                    new Id(deposit.transactionId()), new Id("op-001"), "chargeback", Id.generate())));
+
+            // then
+            assertThat(thrown).isInstanceOf(InsufficientFundsException.class);
         }
     }
     @Nested
@@ -689,24 +818,30 @@ class PaymentUseCaseTest {
         }
 
         @Test
-        void a_cash_in_whose_authorization_times_out_is_unknown() {
+        void should_leave_a_cash_in_unknown_when_its_authorization_times_out() {
+            // given
             provider.setBehavior(TIMEOUT_ON_AUTHORIZE);
 
+            // when
             var result = cashIn.execute(
                     new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD));
 
+            // then
             assertEquals(UNKNOWN.name(), result.state());
             assertEquals(UNKNOWN, persisted(result.transactionId()).snapshot().state());
             assertTrue(AMOUNT_10K.equals(balanceOfWalletA()));
         }
 
         @Test
-        void a_cash_out_whose_authorization_times_out_is_unknown_and_keeps_its_hold() {
+        void should_leave_a_cash_out_unknown_with_its_hold_when_its_authorization_times_out() {
+            // given
             provider.setBehavior(TIMEOUT_ON_AUTHORIZE);
 
+            // when
             var result = cashOut.execute(
                     new CashOutCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD));
 
+            // then
             assertEquals(UNKNOWN.name(), result.state());
             assertEquals(UNKNOWN, persisted(result.transactionId()).snapshot().state());
             assertTrue(AMOUNT_10K.equals(balanceOfWalletA()));
@@ -714,12 +849,15 @@ class PaymentUseCaseTest {
         }
 
         @Test
-        void a_cash_in_whose_capture_times_out_is_unknown_and_keeps_the_provider_reference() {
+        void should_leave_a_cash_in_unknown_with_the_provider_reference_when_its_capture_times_out() {
+            // given
             provider.setBehavior(TIMEOUT_ON_CAPTURE);
 
+            // when
             var result = cashIn.execute(
                     new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD));
 
+            // then
             assertEquals(UNKNOWN.name(), result.state());
             assertEquals(UNKNOWN, persisted(result.transactionId()).snapshot().state());
             assertTrue(AMOUNT_10K.equals(balanceOfWalletA()));
@@ -728,12 +866,15 @@ class PaymentUseCaseTest {
         }
 
         @Test
-        void a_cash_out_whose_capture_times_out_is_unknown_keeps_its_hold_and_the_provider_reference() {
+        void should_leave_a_cash_out_unknown_with_its_hold_and_the_provider_reference_when_its_capture_times_out() {
+            // given
             provider.setBehavior(TIMEOUT_ON_CAPTURE);
 
+            // when
             var result = cashOut.execute(
                     new CashOutCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD));
 
+            // then
             assertEquals(UNKNOWN.name(), result.state());
             assertEquals(UNKNOWN, persisted(result.transactionId()).snapshot().state());
             assertTrue(AMOUNT_10K.equals(balanceOfWalletA()));
@@ -743,13 +884,16 @@ class PaymentUseCaseTest {
         }
 
         @Test
-        void a_reversal_whose_provider_call_times_out_leaves_the_transaction_unknown() {
+        void should_leave_the_transaction_unknown_when_the_reversal_times_out_at_the_provider() {
+            // given
             Id transactionId = authorizedCashOut(AMOUNT_5K);
             provider.setBehavior(TIMEOUT_ON_REVERSE);
 
+            // when
             var result = reversePayment.execute(new ReversePaymentCommand(
                     transactionId, new Id("op-001"), "customer dispute", Id.generate()));
 
+            // then
             assertEquals(UNKNOWN.name(), result.state());
             assertEquals(UNKNOWN, transactionRepo.findById(transactionId).orElseThrow().snapshot().state());
             assertTrue(AMOUNT_5K.equals(heldOnWalletA()));
@@ -793,88 +937,124 @@ class PaymentUseCaseTest {
         private static final PhoneNumber PHONE_C = PhoneNumber.of("+237", "600000003");
 
         @Test
-        void a_cash_in_to_a_customer_without_a_wallet_is_refused() {
+        void should_refuse_a_cash_in_to_a_customer_without_a_wallet() {
+            // given
             registerCustomerWithoutWallet(CUST_ID_C, "c@koracore.com", PHONE_C);
 
-            assertThatThrownBy(() -> cashIn.execute(
-                    new CashInCommand(Id.generate(), CUST_ID_C, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD)))
+            // when
+            Throwable thrown = catchThrowable(() -> cashIn.execute(
+                    new CashInCommand(Id.generate(), CUST_ID_C, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD)));
+
+            // then
+            assertThat(thrown)
                     .isInstanceOf(AccountNotFoundException.class);
             assertEquals(0, transactionRepo.count());
         }
 
         @Test
-        void a_cash_out_by_a_suspended_customer_is_refused() {
+        void should_refuse_a_cash_out_by_a_suspended_customer() {
+            // given
             cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
             suspendCustomerA();
 
-            assertThatThrownBy(() -> cashOut.execute(
-                    new CashOutCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD)))
+            // when
+            Throwable thrown = catchThrowable(() -> cashOut.execute(
+                    new CashOutCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD)));
+
+            // then
+            assertThat(thrown)
                     .isInstanceOf(AccountSuspendedException.class);
             assertEquals(1, transactionRepo.count());
             assertTrue(AMOUNT_10K.equals(walletOf(CUST_ID_A).snapshot().balance().solde()));
         }
 
         @Test
-        void a_cash_out_by_a_customer_without_a_wallet_is_refused() {
+        void should_refuse_a_cash_out_by_a_customer_without_a_wallet() {
+            // given
             registerCustomerWithoutWallet(CUST_ID_C, "c@koracore.com", PHONE_C);
 
-            assertThatThrownBy(() -> cashOut.execute(
-                    new CashOutCommand(Id.generate(), CUST_ID_C, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD)))
+            // when
+            Throwable thrown = catchThrowable(() -> cashOut.execute(
+                    new CashOutCommand(Id.generate(), CUST_ID_C, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD)));
+
+            // then
+            assertThat(thrown)
                     .isInstanceOf(AccountNotFoundException.class);
             assertEquals(0, transactionRepo.count());
         }
 
         @Test
-        void a_transfer_by_a_suspended_payer_is_refused() {
+        void should_refuse_a_transfer_by_a_suspended_payer() {
+            // given
             preloadCustomerB();
             cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
             suspendCustomerA();
 
-            assertThatThrownBy(() -> transfer.execute(new TransferCommand(Id.generate(),
-                    CUST_ID_A, RAW_PIN, AMOUNT_5K, phoneNumberB())))
+            // when
+            Throwable thrown = catchThrowable(() -> transfer.execute(new TransferCommand(Id.generate(),
+                    CUST_ID_A, RAW_PIN, AMOUNT_5K, phoneNumberB())));
+
+            // then
+            assertThat(thrown)
                     .isInstanceOf(AccountSuspendedException.class);
             assertTrue(AMOUNT_ZERO.equals(walletOf(CUST_ID_B).snapshot().balance().solde()));
         }
 
         @Test
-        void a_transfer_by_a_payer_without_a_wallet_is_refused() {
+        void should_refuse_a_transfer_by_a_payer_without_a_wallet() {
+            // given
             preloadCustomerB();
             registerCustomerWithoutWallet(CUST_ID_C, "c@koracore.com", PHONE_C);
 
-            assertThatThrownBy(() -> transfer.execute(new TransferCommand(Id.generate(),
-                    CUST_ID_C, RAW_PIN, AMOUNT_5K, phoneNumberB())))
+            // when
+            Throwable thrown = catchThrowable(() -> transfer.execute(new TransferCommand(Id.generate(),
+                    CUST_ID_C, RAW_PIN, AMOUNT_5K, phoneNumberB())));
+
+            // then
+            assertThat(thrown)
                     .isInstanceOf(AccountNotFoundException.class);
             assertEquals(0, transactionRepo.count());
         }
 
         @Test
-        void a_transfer_to_a_customer_without_a_wallet_is_refused() {
+        void should_refuse_a_transfer_to_a_customer_without_a_wallet() {
+            // given
             cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
             registerCustomerWithoutWallet(CUST_ID_C, "c@koracore.com", PHONE_C);
 
-            assertThatThrownBy(() -> transfer.execute(new TransferCommand(Id.generate(),
-                    CUST_ID_A, RAW_PIN, AMOUNT_5K, PHONE_C)))
+            // when
+            Throwable thrown = catchThrowable(() -> transfer.execute(new TransferCommand(Id.generate(),
+                    CUST_ID_A, RAW_PIN, AMOUNT_5K, PHONE_C)));
+
+            // then
+            assertThat(thrown)
                     .isInstanceOf(AccountNotFoundException.class);
             assertTrue(AMOUNT_10K.equals(walletOf(CUST_ID_A).snapshot().balance().solde()));
         }
 
         @Test
-        void a_transfer_to_a_blocked_wallet_is_refused() {
+        void should_refuse_a_transfer_to_a_blocked_wallet() {
+            // given
             preloadCustomerB();
             cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
             Account walletB = walletOf(CUST_ID_B);
             walletB.block();
             accountRepo.save(walletB);
 
-            assertThatThrownBy(() -> transfer.execute(new TransferCommand(Id.generate(),
-                    CUST_ID_A, RAW_PIN, AMOUNT_5K, phoneNumberB())))
+            // when
+            Throwable thrown = catchThrowable(() -> transfer.execute(new TransferCommand(Id.generate(),
+                    CUST_ID_A, RAW_PIN, AMOUNT_5K, phoneNumberB())));
+
+            // then
+            assertThat(thrown)
                     .isInstanceOf(AccountBlockedException.class);
             assertTrue(AMOUNT_10K.equals(walletOf(CUST_ID_A).snapshot().balance().solde()));
             assertTrue(AMOUNT_ZERO.equals(walletOf(CUST_ID_B).snapshot().balance().solde()));
         }
 
         @Test
-        void no_money_moves_without_a_float_account() {
+        void should_move_no_money_without_a_float_account() {
+            // given
             var accountsWithoutFloat = new InMemoryAccountRepository(holdRepo);
             accountsWithoutFloat.save(Account.createCustomerAccount(Id.generate(), CUST_ID_A));
             var withoutFloat = UseCaseFixtures.build(
@@ -882,12 +1062,15 @@ class PaymentUseCaseTest {
                     transactionRepo, historicRepo, ledgerRepository,
                     authorizationRecordRepo, holdRepo, pinEncoder);
 
-            assertThatThrownBy(() -> withoutFloat.cashIn().execute(
-                    new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD)))
-                    .isInstanceOf(AccountNotFoundException.class);
-            assertThatThrownBy(() -> withoutFloat.cashOut().execute(
-                    new CashOutCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD)))
-                    .isInstanceOf(AccountNotFoundException.class);
+            // when
+            Throwable cashInRefused = catchThrowable(() -> withoutFloat.cashIn().execute(
+                    new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD)));
+            Throwable cashOutRefused = catchThrowable(() -> withoutFloat.cashOut().execute(
+                    new CashOutCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD)));
+
+            // then
+            assertThat(cashInRefused).isInstanceOf(AccountNotFoundException.class);
+            assertThat(cashOutRefused).isInstanceOf(AccountNotFoundException.class);
             assertEquals(0, transactionRepo.count());
             assertThat(provider.authorizeCalls()).isZero();
         }
@@ -897,12 +1080,15 @@ class PaymentUseCaseTest {
     class CaptureRefusedByTheProvider {
 
         @Test
-        void a_cash_in_whose_capture_is_refused_fails_without_crediting_the_wallet() {
+        void should_fail_a_cash_in_whose_capture_is_refused_without_crediting_the_wallet() {
+            // given
             provider.setBehavior(FAIL_ON_CAPTURE);
 
+            // when
             var result = cashIn.execute(
                     new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
 
+            // then
             assertEquals(CAPTURE_FAILED.name(), result.state());
             Transaction tx = persisted(result.transactionId());
             assertEquals(0, tx.snapshot().entries().size());
@@ -925,13 +1111,16 @@ class PaymentUseCaseTest {
         }
 
         @Test
-        void reversing_an_authorized_cash_out_releases_its_hold_at_the_provider_and_on_the_wallet() {
+        void should_release_the_hold_at_the_provider_and_on_the_wallet_when_an_authorized_cash_out_is_reversed() {
+            // given
             Id transactionId = authorized(TransactionType.CASH_OUT, AMOUNT_5K);
             assertTrue(AMOUNT_5K.equals(walletOf(CUST_ID_A).snapshot().reserved()));
 
+            // when
             var result = reversePayment.execute(new ReversePaymentCommand(
                     transactionId, new Id("op-001"), "customer dispute", Id.generate()));
 
+            // then
             assertEquals(REVERSED.name(), result.state());
             assertTrue(AMOUNT_ZERO.equals(walletOf(CUST_ID_A).snapshot().reserved()));
             assertTrue(AMOUNT_10K.equals(walletOf(CUST_ID_A).snapshot().balance().solde()));
@@ -944,12 +1133,15 @@ class PaymentUseCaseTest {
         }
 
         @Test
-        void the_history_of_a_release_keeps_the_provider_s_reversal_reference() {
+        void should_keep_the_provider_s_reversal_reference_in_the_history_of_a_release() {
+            // given
             Id transactionId = authorized(TransactionType.CASH_OUT, AMOUNT_5K);
 
+            // when
             reversePayment.execute(new ReversePaymentCommand(
                     transactionId, new Id("op-001"), "customer dispute", Id.generate()));
 
+            // then
             TrxStateHistoric release = persisted(transactionId.value()).history().getLast();
             assertEquals("REVERSED", release.snapshot().newState());
             assertThat(release.snapshot().providerRef())
@@ -959,40 +1151,52 @@ class PaymentUseCaseTest {
         }
 
         @Test
-        void a_release_the_provider_refuses_leaves_the_payment_authorized_and_its_funds_held() {
+        void should_leave_the_payment_authorized_and_its_funds_held_when_the_provider_refuses_the_release() {
+            // given
             Id transactionId = authorized(TransactionType.CASH_OUT, AMOUNT_5K);
             provider.setBehavior(InMemoryPaymentProviderAdapter.Behavior.FAIL_ON_REVERSE);
 
-            assertThatThrownBy(() -> reversePayment.execute(new ReversePaymentCommand(
-                    transactionId, new Id("op-001"), "customer dispute", Id.generate())))
-                    .isInstanceOf(PaymentProviderException.class);
+            // when
+            Throwable thrown = catchThrowable(() -> reversePayment.execute(new ReversePaymentCommand(
+                    transactionId, new Id("op-001"), "customer dispute", Id.generate())));
 
+            // then
+            assertThat(thrown)
+                    .isInstanceOf(PaymentProviderException.class);
             assertEquals(TransactionState.AUTHORIZED, persisted(transactionId.value()).snapshot().state());
             assertThat(authorizationRecordRepo.findActiveByTransactionId(transactionId)).isPresent();
             assertTrue(AMOUNT_5K.equals(walletOf(CUST_ID_A).snapshot().reserved()));
         }
 
         @Test
-        void reversing_an_authorized_cash_in_cancels_it_without_touching_the_wallet() {
+        void should_cancel_an_authorized_cash_in_without_touching_the_wallet_when_reversed() {
+            // given
             Id transactionId = authorized(TransactionType.CASH_IN, AMOUNT_5K);
 
+            // when
             var result = reversePayment.execute(new ReversePaymentCommand(
                     transactionId, new Id("op-001"), "provider dispute", Id.generate()));
 
+            // then
             assertEquals(REVERSED.name(), result.state());
             assertTrue(AMOUNT_10K.equals(walletOf(CUST_ID_A).snapshot().balance().solde()));
             assertThat(authorizationRecordRepo.findActiveByTransactionId(transactionId)).isEmpty();
         }
 
         @Test
-        void an_authorized_payment_whose_authorization_is_gone_cannot_be_reversed() {
+        void should_not_reverse_an_authorized_payment_whose_authorization_is_gone() {
+            // given
             Id transactionId = authorized(TransactionType.CASH_IN, AMOUNT_5K);
             var record = authorizationRecordRepo.findActiveByTransactionId(transactionId).orElseThrow();
             record.cancel();
             authorizationRecordRepo.save(record);
 
-            assertThatThrownBy(() -> reversePayment.execute(new ReversePaymentCommand(
-                    transactionId, new Id("op-001"), "dispute", Id.generate())))
+            // when
+            Throwable thrown = catchThrowable(() -> reversePayment.execute(new ReversePaymentCommand(
+                    transactionId, new Id("op-001"), "dispute", Id.generate())));
+
+            // then
+            assertThat(thrown)
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining(transactionId.value());
         }
@@ -1018,13 +1222,16 @@ class PaymentUseCaseTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"CAPTURED", "SETTLEMENT_PENDING", "SETTLED"})
-        void a_payment_posted_but_not_completed_is_compensated(String reached) {
+        void should_compensate_a_payment_posted_but_not_completed(String reached) {
+            // given
             Id transactionId = postedCashIn(TransactionState.fromValue(reached));
             assertTrue(AMOUNT_10K.equals(walletOf(CUST_ID_A).snapshot().balance().solde()));
 
+            // when
             var result = reversePayment.execute(new ReversePaymentCommand(
                     transactionId, new Id("op-001"), "chargeback", Id.generate()));
 
+            // then
             assertEquals(REVERSED.name(), result.state());
             assertTrue(AMOUNT_ZERO.equals(walletOf(CUST_ID_A).snapshot().balance().solde()));
             assertEquals(4, persisted(transactionId.value()).snapshot().entries().size());
@@ -1038,19 +1245,25 @@ class PaymentUseCaseTest {
         @ParameterizedTest
         @NullSource
         @ValueSource(strings = {"", "   "})
-        void a_reversal_needs_a_reason(String reason) {
+        void should_need_a_reason_to_reverse(String reason) {
+            // given
             var deposit = cashIn.execute(
                     new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
 
-            assertThatThrownBy(() -> reversePayment.execute(new ReversePaymentCommand(
-                    new Id(deposit.transactionId()), new Id("op-001"), reason, Id.generate())))
+            // when
+            Throwable thrown = catchThrowable(() -> reversePayment.execute(new ReversePaymentCommand(
+                    new Id(deposit.transactionId()), new Id("op-001"), reason, Id.generate())));
+
+            // then
+            assertThat(thrown)
                     .isInstanceOf(IllegalArgumentException.class);
             assertEquals(COMPLETED, persisted(deposit.transactionId()).snapshot().state());
             assertTrue(AMOUNT_10K.equals(walletOf(CUST_ID_A).snapshot().balance().solde()));
         }
 
         @Test
-        void of_two_operators_reversing_the_same_payment_at_once_only_one_moves_the_money() {
+        void should_move_the_money_once_when_two_operators_reverse_the_same_payment_at_once() {
+            // given
             var deposit = cashIn.execute(
                     new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
             Id transactionId = new Id(deposit.transactionId());
@@ -1062,8 +1275,12 @@ class PaymentUseCaseTest {
             interleaving.beforeExecution(2, () -> reversePayment.execute(new ReversePaymentCommand(
                     transactionId, new Id("op-002"), "chargeback", Id.generate())));
 
-            assertThatThrownBy(() -> slowOperator.execute(new ReversePaymentCommand(
-                    transactionId, new Id("op-001"), "chargeback", Id.generate())))
+            // when
+            Throwable thrown = catchThrowable(() -> slowOperator.execute(new ReversePaymentCommand(
+                    transactionId, new Id("op-001"), "chargeback", Id.generate())));
+
+            // then
+            assertThat(thrown)
                     .isInstanceOf(InvalidStateTransitionException.class);
             assertEquals(REVERSED, persisted(deposit.transactionId()).snapshot().state());
             assertEquals(4, persisted(deposit.transactionId()).snapshot().entries().size());
@@ -1071,9 +1288,16 @@ class PaymentUseCaseTest {
         }
 
         @Test
-        void an_unknown_transaction_cannot_be_reversed() {
-            assertThatThrownBy(() -> reversePayment.execute(new ReversePaymentCommand(
-                    new Id("trx-ghost"), new Id("op-001"), "dispute", Id.generate())))
+        void should_not_reverse_an_unknown_transaction() {
+            // given
+            Id ghost = new Id("trx-ghost");
+
+            // when
+            Throwable thrown = catchThrowable(() -> reversePayment.execute(new ReversePaymentCommand(
+                    ghost, new Id("op-001"), "dispute", Id.generate())));
+
+            // then
+            assertThat(thrown)
                     .isInstanceOf(AccountNotFoundException.class)
                     .hasMessageContaining("trx-ghost");
         }
@@ -1091,11 +1315,14 @@ class PaymentUseCaseTest {
         }
 
         @Test
-        void an_authorization_past_its_lifetime_fails_the_payment_it_authorized() {
+        void should_fail_the_payment_of_an_authorization_past_its_lifetime() {
+            // given
             Id transactionId = authorized(TransactionType.CASH_IN, AMOUNT_5K);
 
+            // when
             expireAt(Instant.now().plus(Duration.ofHours(1)));
 
+            // then
             Transaction tx = persisted(transactionId.value());
             assertEquals(AUTHORIZATION_FAILED, tx.snapshot().state());
             TrxStateHistoric last = tx.history().getLast();
@@ -1107,12 +1334,15 @@ class PaymentUseCaseTest {
         }
 
         @Test
-        void an_expired_cash_out_authorization_gives_the_held_funds_back() {
+        void should_give_the_held_funds_back_when_a_cash_out_authorization_expires() {
+            // given
             cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
             Id transactionId = authorized(TransactionType.CASH_OUT, AMOUNT_5K);
 
+            // when
             expireAt(Instant.now().plus(Duration.ofHours(1)));
 
+            // then
             assertEquals(AUTHORIZATION_FAILED, persisted(transactionId.value()).snapshot().state());
             assertTrue(AMOUNT_ZERO.equals(walletOf(CUST_ID_A).snapshot().reserved()));
             assertTrue(AMOUNT_10K.equals(walletOf(CUST_ID_A).available()));
@@ -1120,7 +1350,8 @@ class PaymentUseCaseTest {
         }
 
         @Test
-        void an_unknown_payment_is_left_to_reconciliation_and_the_others_still_expire() {
+        void should_leave_an_unknown_payment_to_reconciliation_and_still_expire_the_others() {
+            // given
             cashIn.execute(new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_10K, PAYMENT_METHOD));
             provider.setBehavior(TIMEOUT_ON_CAPTURE);
             var unknown = cashOut.execute(
@@ -1129,8 +1360,10 @@ class PaymentUseCaseTest {
             Id other = authorized(TransactionType.CASH_IN, AMOUNT_5K);
             Id unknownId = new Id(unknown.transactionId());
 
+            // when
             expireAt(Instant.now().plus(Duration.ofHours(1)));
 
+            // then
             assertEquals(AUTHORIZATION_FAILED, persisted(other.value()).snapshot().state());
             assertEquals(UNKNOWN, persisted(unknown.transactionId()).snapshot().state());
             assertThat(authorizationRecordRepo.findActiveByTransactionId(unknownId)).isPresent();
@@ -1139,24 +1372,30 @@ class PaymentUseCaseTest {
         }
 
         @Test
-        void an_authorization_whose_payment_is_gone_still_expires() {
+        void should_still_expire_an_authorization_whose_payment_is_gone() {
+            // given
             Id dangling = new Id("trx-dangling");
             authorizationRecordRepo.save(AuthorizationRecord.create(
                     dangling, "provider-ref-003", AMOUNT_5K, Duration.ofMinutes(15)));
 
+            // when
             expireAt(Instant.now().plus(Duration.ofHours(1)));
 
+            // then
             assertThat(authorizationRecordRepo.findByTransactionId(dangling))
                     .get().extracting(record -> record.snapshot().status())
                     .isEqualTo(AuthorizationRecord.AuthorizationStatus.EXPIRED);
         }
 
         @Test
-        void an_authorization_still_alive_is_left_alone() {
+        void should_leave_an_authorization_still_alive_alone() {
+            // given
             Id transactionId = authorized(TransactionType.CASH_IN, AMOUNT_5K);
 
+            // when
             expireAt(Instant.now());
 
+            // then
             assertEquals(TransactionState.AUTHORIZED, persisted(transactionId.value()).snapshot().state());
             assertThat(authorizationRecordRepo.findActiveByTransactionId(transactionId)).isPresent();
         }

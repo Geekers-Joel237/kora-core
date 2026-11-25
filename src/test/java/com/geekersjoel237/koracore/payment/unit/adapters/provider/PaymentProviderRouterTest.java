@@ -24,8 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatNoException;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class PaymentProviderRouterTest {
 
@@ -37,55 +36,81 @@ class PaymentProviderRouterTest {
     private final PaymentProviderRouter router = new PaymentProviderRouter(List.of(orangeMoney, momo));
 
     @Test
-    void every_step_of_a_payment_goes_to_the_provider_of_its_method() {
-        router.authorize(AMOUNT, PaymentMethod.MOBILE_MONEY, Id.generate(),
-                ProviderOperationType.COLLECTION, PHONE);
-        router.capture(PaymentMethod.MOBILE_MONEY, "auth-ref", Id.generate());
-        router.reverse(PaymentMethod.MOBILE_MONEY, "auth-ref", AMOUNT, Id.generate());
+    void should_send_every_step_of_a_payment_to_the_provider_of_its_method() {
+        // given
+        PaymentMethod method = PaymentMethod.MOBILE_MONEY;
 
+        // when
+        router.authorize(AMOUNT, method, Id.generate(), ProviderOperationType.COLLECTION, PHONE);
+        router.capture(method, "auth-ref", Id.generate());
+        router.reverse(method, "auth-ref", AMOUNT, Id.generate());
+
+        // then
         assertThat(momo.calls).containsExactly("authorize", "capture", "reverse");
         assertThat(orangeMoney.calls).isEmpty();
     }
 
     @Test
-    void a_method_no_provider_serves_is_refused() {
-        assertThatThrownBy(() -> router.authorize(AMOUNT, PaymentMethod.CARD, Id.generate(),
-                ProviderOperationType.COLLECTION, PHONE))
+    void should_refuse_a_method_no_provider_serves() {
+        // given
+        PaymentMethod unserved = PaymentMethod.CARD;
+
+        // when
+        Throwable thrown = catchThrowable(() -> router.authorize(AMOUNT, unserved, Id.generate(),
+                ProviderOperationType.COLLECTION, PHONE));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("CARD");
     }
 
     @Test
-    void two_providers_cannot_serve_the_same_method() {
-        assertThatThrownBy(() -> new PaymentProviderRouter(
-                List.of(orangeMoney, new RecordingProvider(PaymentMethod.ORANGE_MONEY))))
+    void should_refuse_two_providers_serving_the_same_method() {
+        // given
+        var twice = List.<PaymentMethodProvider>of(orangeMoney, new RecordingProvider(PaymentMethod.ORANGE_MONEY));
+
+        // when
+        Throwable thrown = catchThrowable(() -> new PaymentProviderRouter(twice));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("ORANGE_MONEY");
     }
 
     @ParameterizedTest
     @EnumSource(value = PaymentMethod.class, names = {"CARD", "ORANGE_MONEY", "MOBILE_MONEY"})
-    void every_method_paid_outside_the_wallet_has_its_provider(PaymentMethod method) {
+    void should_give_its_provider_to_every_method_paid_outside_the_wallet(PaymentMethod method) {
+        // given
         var simulator = new MobileMoneyPaymentProviderAdapter("SUCCESS", false, 0, 0, 0);
         var wired = new PaymentProviderRouter(List.of(
                 new OrangeMoneyProvider(simulator), new MomoProvider(simulator), new CardProvider(simulator)));
 
-        assertThatNoException().isThrownBy(() -> {
+        // when
+        Throwable thrown = catchThrowable(() -> {
             AuthorizationResult authorization = wired.authorize(AMOUNT, method, Id.generate(),
                     ProviderOperationType.COLLECTION, PHONE);
             wired.capture(method, authorization.providerReference(), Id.generate());
             wired.reverse(method, authorization.providerReference(), AMOUNT, Id.generate());
         });
+
+        // then
+        assertThat(thrown).isNull();
     }
 
     @Test
-    void the_wallet_moves_money_without_any_provider() {
+    void should_move_wallet_money_without_any_provider() {
+        // given
         var simulator = new MobileMoneyPaymentProviderAdapter("SUCCESS", false, 0, 0, 0);
         var wired = new PaymentProviderRouter(List.of(
                 new OrangeMoneyProvider(simulator), new MomoProvider(simulator), new CardProvider(simulator)));
 
-        assertThatThrownBy(() -> wired.capture(PaymentMethod.WALLET, "ref", Id.generate()))
-                .isInstanceOf(IllegalArgumentException.class);
+        // when
+        Throwable thrown = catchThrowable(() -> wired.capture(PaymentMethod.WALLET, "ref", Id.generate()));
+
+        // then
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
     }
 
     private static final class RecordingProvider implements PaymentMethodProvider {

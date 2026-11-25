@@ -7,62 +7,115 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static com.geekersjoel237.koracore.payment.domain.model.state.TransactionState.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class CustomerStatusTest {
 
+    private static Map<TransactionState, CustomerStatus> statusesOf(TransactionState... states) {
+        Map<TransactionState, CustomerStatus> statuses = new LinkedHashMap<>();
+        for (TransactionState state : states)
+            statuses.put(state, CustomerStatus.of(state));
+        return statuses;
+    }
+
     @Test
     void should_show_pending_until_the_provider_captured() {
-        assertThat(CustomerStatus.of(INITIALIZED)).isEqualTo(CustomerStatus.PENDING);
-        assertThat(CustomerStatus.of(AUTHORIZED)).isEqualTo(CustomerStatus.PENDING);
-        assertThat(CustomerStatus.of(UNKNOWN)).isEqualTo(CustomerStatus.PENDING);
+        // given
+        TransactionState[] beforeCapture = {INITIALIZED, AUTHORIZED, UNKNOWN};
+
+        // when
+        Map<TransactionState, CustomerStatus> statuses = statusesOf(beforeCapture);
+
+        // then
+        assertThat(statuses.values()).containsOnly(CustomerStatus.PENDING);
     }
 
     @Test
     void should_show_completed_from_capture_onwards() {
-        assertThat(CustomerStatus.of(CAPTURED)).isEqualTo(CustomerStatus.COMPLETED);
-        assertThat(CustomerStatus.of(SETTLEMENT_PENDING)).isEqualTo(CustomerStatus.COMPLETED);
-        assertThat(CustomerStatus.of(SETTLED)).isEqualTo(CustomerStatus.COMPLETED);
-        assertThat(CustomerStatus.of(COMPLETED)).isEqualTo(CustomerStatus.COMPLETED);
+        // given
+        TransactionState[] fromCapture = {CAPTURED, SETTLEMENT_PENDING, SETTLED, COMPLETED};
+
+        // when
+        Map<TransactionState, CustomerStatus> statuses = statusesOf(fromCapture);
+
+        // then
+        assertThat(statuses.values()).containsOnly(CustomerStatus.COMPLETED);
     }
 
-    // Settlement is between Kora and the provider: the customer's money already moved.
     @Test
     void should_show_completed_when_only_the_settlement_failed() {
-        assertThat(CustomerStatus.of(SETTLEMENT_FAILED)).isEqualTo(CustomerStatus.COMPLETED);
+        // given
+        TransactionState settlementFailed = SETTLEMENT_FAILED;
+
+        // when
+        CustomerStatus status = CustomerStatus.of(settlementFailed);
+
+        // then
+        assertThat(status)
+                .describedAs("settlement is between Kora and the provider: the customer's money already moved")
+                .isEqualTo(CustomerStatus.COMPLETED);
     }
 
     @Test
     void should_show_failed_when_nothing_moved() {
-        assertThat(CustomerStatus.of(FAILED)).isEqualTo(CustomerStatus.FAILED);
-        assertThat(CustomerStatus.of(AUTHORIZATION_FAILED)).isEqualTo(CustomerStatus.FAILED);
-        assertThat(CustomerStatus.of(CAPTURE_FAILED)).isEqualTo(CustomerStatus.FAILED);
+        // given
+        TransactionState[] nothingMoved = {FAILED, AUTHORIZATION_FAILED, CAPTURE_FAILED};
+
+        // when
+        Map<TransactionState, CustomerStatus> statuses = statusesOf(nothingMoved);
+
+        // then
+        assertThat(statuses.values()).containsOnly(CustomerStatus.FAILED);
     }
 
     @Test
     void should_show_refunded_after_a_reversal() {
-        assertThat(CustomerStatus.of(REVERSED)).isEqualTo(CustomerStatus.REFUNDED);
+        // given
+        TransactionState reversed = REVERSED;
+
+        // when
+        CustomerStatus status = CustomerStatus.of(reversed);
+
+        // then
+        assertThat(status).isEqualTo(CustomerStatus.REFUNDED);
     }
 
     @Test
     void should_list_the_states_behind_each_status_for_filtering() {
-        assertThat(CustomerStatus.FAILED.states())
-                .containsExactlyInAnyOrder(FAILED, AUTHORIZATION_FAILED, CAPTURE_FAILED);
-        assertThat(CustomerStatus.REFUNDED.states()).containsExactly(REVERSED);
+        // given
+        CustomerStatus failed = CustomerStatus.FAILED;
+        CustomerStatus refunded = CustomerStatus.REFUNDED;
+
+        // when
+        var failedStates = failed.states();
+        var refundedStates = refunded.states();
+
+        // then
+        assertThat(failedStates).containsExactlyInAnyOrder(FAILED, AUTHORIZATION_FAILED, CAPTURE_FAILED);
+        assertThat(refundedStates).containsExactly(REVERSED);
     }
 
-    // A state added to TransactionState fails here until someone decides what the customer sees.
     @Test
     void should_give_every_declared_state_exactly_one_status() {
-        for (TransactionState state : declaredStates()) {
-            long owners = Arrays.stream(CustomerStatus.values())
+        // given
+        List<TransactionState> declared = declaredStates();
+
+        // when
+        Map<String, Long> ownersPerState = new LinkedHashMap<>();
+        for (TransactionState state : declared)
+            ownersPerState.put(state.name(), Arrays.stream(CustomerStatus.values())
                     .filter(status -> status.states().contains(state))
-                    .count();
-            assertThat(owners).describedAs(state.name()).isEqualTo(1);
-        }
+                    .count());
+
+        // then
+        assertThat(ownersPerState.values())
+                .describedAs("a state added to TransactionState fails here until someone decides what the customer sees: %s", ownersPerState)
+                .containsOnly(1L);
     }
 
     private static List<TransactionState> declaredStates() {

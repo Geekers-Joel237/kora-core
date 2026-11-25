@@ -35,7 +35,7 @@ import static com.geekersjoel237.koracore.payment.domain.model.state.Transaction
 import static com.geekersjoel237.koracore.payment.domain.model.state.TransactionState.CAPTURE_FAILED;
 import static com.geekersjoel237.koracore.payment.domain.model.state.TransactionState.FAILED;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
 
 class TransactionHistoryServiceTest {
@@ -92,111 +92,180 @@ class TransactionHistoryServiceTest {
 
     @Test
     void should_ask_the_query_port_for_the_wallet_of_the_customer() {
-        read(HistoryFilter.empty());
+        // given
+        HistoryFilter nothing = HistoryFilter.empty();
 
+        // when
+        read(nothing);
+
+        // then
         assertThat(transactions.lastWalletId()).isEqualTo(WALLET);
     }
 
     @Test
     void should_throw_when_the_customer_has_no_account() {
-        assertThatThrownBy(() -> history.execute(new TransactionHistoryQuery(
-                new Id("ghost"), HistoryFilter.empty(), null, Pagination.firstPage())))
+        // given
+        var query = new TransactionHistoryQuery(new Id("ghost"), HistoryFilter.empty(), null, Pagination.firstPage());
+
+        // when
+        Throwable thrown = catchThrowable(() -> history.execute(query));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(AccountNotFoundException.class)
                 .hasMessageContaining("ghost");
     }
 
     @Test
     void should_read_a_cash_in_as_a_deposit() {
+        // given
         transactions.give(deposit("COMPLETED"));
 
-        assertThat(readOnly().kind()).isEqualTo(TransactionKind.DEPOSIT);
+        // when
+        TransactionSummary summary = readOnly();
+
+        // then
+        assertThat(summary.kind()).isEqualTo(TransactionKind.DEPOSIT);
     }
 
     @Test
     void should_read_a_cash_out_as_a_withdrawal() {
+        // given
         transactions.give(withdrawal());
 
-        assertThat(readOnly().kind()).isEqualTo(TransactionKind.WITHDRAWAL);
+        // when
+        TransactionSummary summary = readOnly();
+
+        // then
+        assertThat(summary.kind()).isEqualTo(TransactionKind.WITHDRAWAL);
     }
 
     @Test
     void should_read_one_transfer_as_sent_by_the_sender_and_received_by_the_receiver() {
+        // given
         transactions.give(transferToOther());
-        assertThat(readOnly().kind()).isEqualTo(TransactionKind.TRANSFER_SENT);
-
         InMemoryReadTransactionRepository receiverRows = new InMemoryReadTransactionRepository();
         receiverRows.give(transferToOther());
+
+        // when
+        TransactionSummary asSender = readOnly();
         TransactionSummary asReceiver = historyOf(OTHER_WALLET, receiverRows)
                 .execute(new TransactionHistoryQuery(CUSTOMER, HistoryFilter.empty(), null, Pagination.firstPage()))
                 .content().getFirst();
 
+        // then
+        assertThat(asSender.kind()).isEqualTo(TransactionKind.TRANSFER_SENT);
         assertThat(asReceiver.kind()).isEqualTo(TransactionKind.TRANSFER_RECEIVED);
     }
 
     @Test
     void should_show_the_customer_status_instead_of_the_lifecycle_state() {
+        // given
         transactions.give(deposit("SETTLEMENT_PENDING"));
 
-        assertThat(readOnly().status()).isEqualTo(CustomerStatus.COMPLETED);
+        // when
+        TransactionSummary summary = readOnly();
+
+        // then
+        assertThat(summary.status()).isEqualTo(CustomerStatus.COMPLETED);
     }
 
     @Test
     void should_sign_the_amount_negative_when_money_leaves_the_wallet() {
+        // given
         transactions.give(withdrawal());
 
-        assertThat(readOnly().signedAmount()).isEqualByComparingTo("-10000");
+        // when
+        TransactionSummary summary = readOnly();
+
+        // then
+        assertThat(summary.signedAmount()).isEqualByComparingTo("-10000");
     }
 
     @Test
     void should_sign_the_amount_positive_when_money_arrives_in_the_wallet() {
+        // given
         transactions.give(deposit("COMPLETED"));
 
-        assertThat(readOnly().signedAmount()).isEqualByComparingTo("10000");
+        // when
+        TransactionSummary summary = readOnly();
+
+        // then
+        assertThat(summary.signedAmount()).isEqualByComparingTo("10000");
     }
 
     @Test
     void should_name_the_channel_of_a_deposit() {
+        // given
         transactions.give(deposit("COMPLETED"));
 
-        assertThat(readOnly().channel()).isEqualTo(PaymentMethod.ORANGE_MONEY);
+        // when
+        TransactionSummary summary = readOnly();
+
+        // then
+        assertThat(summary.channel()).isEqualTo(PaymentMethod.ORANGE_MONEY);
     }
 
     @Test
     void should_name_no_channel_for_a_transfer() {
+        // given
         transactions.give(transferToOther());
 
-        assertThat(readOnly().channel()).isNull();
+        // when
+        TransactionSummary summary = readOnly();
+
+        // then
+        assertThat(summary.channel()).isNull();
     }
 
     @Test
     void should_mask_the_counterpart_of_a_transfer() {
+        // given
         transactions.give(transferToOther());
 
-        assertThat(readOnly().counterpart()).isEqualTo("+237699***766");
+        // when
+        TransactionSummary summary = readOnly();
+
+        // then
+        assertThat(summary.counterpart()).isEqualTo("+237699***766");
     }
 
     @Test
     void should_name_no_counterpart_for_a_deposit() {
+        // given
         transactions.give(deposit("COMPLETED"));
 
-        assertThat(readOnly().counterpart()).isNull();
+        // when
+        TransactionSummary summary = readOnly();
+
+        // then
+        assertThat(summary.counterpart()).isNull();
     }
 
-    // The counterparty account may since have been deleted: the join returns nulls.
     @Test
     void should_survive_a_transfer_whose_counterpart_could_not_be_joined() {
+        // given
         transactions.give(row(TransactionType.P2P_TRANSFER, WALLET, OTHER_WALLET, "COMPLETED",
                 PaymentMethod.WALLET, null, null));
 
-        assertThat(readOnly().counterpart()).isNull();
+        // when
+        TransactionSummary summary = readOnly();
+
+        // then
+        assertThat(summary.counterpart())
+                .describedAs("the counterparty account may since have been deleted: the join returns nulls")
+                .isNull();
     }
 
     @Test
     void should_carry_the_reference_the_amount_and_the_date() {
+        // given
         transactions.give(deposit("COMPLETED"));
 
+        // when
         TransactionSummary summary = readOnly();
 
+        // then
         assertThat(summary.reference()).isEqualTo("TRX-1");
         assertThat(summary.amount()).isEqualTo(AMOUNT_10K);
         assertThat(summary.date()).isEqualTo(NOW);
@@ -204,15 +273,25 @@ class TransactionHistoryServiceTest {
 
     @Test
     void should_point_the_cursor_at_the_item_itself() {
+        // given
         transactions.give(deposit("COMPLETED"));
 
-        assertThat(readOnly().cursor()).isEqualTo(new HistoryCursor(NOW, new Id("trx-1")));
+        // when
+        TransactionSummary summary = readOnly();
+
+        // then
+        assertThat(summary.cursor()).isEqualTo(new HistoryCursor(NOW, new Id("trx-1")));
     }
 
     @Test
     void should_ask_for_everything_when_nothing_is_filtered() {
-        read(HistoryFilter.empty());
+        // given
+        HistoryFilter nothing = HistoryFilter.empty();
 
+        // when
+        read(nothing);
+
+        // then
         HistoryCriteria criteria = transactions.lastCriteria();
         assertThat(criteria.states()).isEmpty();
         assertThat(criteria.kind()).isNull();
@@ -223,52 +302,83 @@ class TransactionHistoryServiceTest {
 
     @Test
     void should_translate_a_status_into_the_states_behind_it() {
-        read(new HistoryFilter(CustomerStatus.FAILED, null, null, null));
+        // given
+        HistoryFilter failed = new HistoryFilter(CustomerStatus.FAILED, null, null, null);
 
+        // when
+        read(failed);
+
+        // then
         assertThat(transactions.lastCriteria().states())
                 .containsExactlyInAnyOrder(FAILED, AUTHORIZATION_FAILED, CAPTURE_FAILED);
     }
 
     @Test
     void should_pass_the_kind_through() {
-        read(new HistoryFilter(null, TransactionKind.TRANSFER_RECEIVED, null, null));
+        // given
+        HistoryFilter received = new HistoryFilter(null, TransactionKind.TRANSFER_RECEIVED, null, null);
 
+        // when
+        read(received);
+
+        // then
         assertThat(transactions.lastCriteria().kind()).isEqualTo(TransactionKind.TRANSFER_RECEIVED);
     }
 
-    // Douala is UTC+1, and the last day counts up to its own midnight.
     @Test
     void should_turn_calendar_days_into_a_half_open_window_in_the_local_zone() {
-        read(new HistoryFilter(null, null, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31)));
+        // given
+        HistoryFilter october = new HistoryFilter(null, null, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31));
 
-        assertThat(transactions.lastCriteria().from()).isEqualTo(Instant.parse("2026-09-30T23:00:00Z"));
-        assertThat(transactions.lastCriteria().until()).isEqualTo(Instant.parse("2026-10-31T23:00:00Z"));
+        // when
+        read(october);
+
+        // then
+        assertThat(transactions.lastCriteria().from())
+                .describedAs("Douala is UTC+1")
+                .isEqualTo(Instant.parse("2026-09-30T23:00:00Z"));
+        assertThat(transactions.lastCriteria().until())
+                .describedAs("the last day counts up to its own midnight")
+                .isEqualTo(Instant.parse("2026-10-31T23:00:00Z"));
     }
 
     @Test
     void should_refuse_a_window_that_ends_before_it_starts() {
-        assertThatThrownBy(() -> new HistoryFilter(null, null, LocalDate.of(2026, 10, 2), LocalDate.of(2026, 10, 1)))
-                .isInstanceOf(IllegalArgumentException.class);
+        // given
+        LocalDate start = LocalDate.of(2026, 10, 2);
+        LocalDate end = LocalDate.of(2026, 10, 1);
+
+        // when
+        Throwable thrown = catchThrowable(() -> new HistoryFilter(null, null, start, end));
+
+        // then
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void should_forward_the_cursor_and_the_limit() {
+        // given
         HistoryCursor after = new HistoryCursor(NOW, new Id("trx-9"));
         Pagination limit = Pagination.of(5);
 
+        // when
         history.execute(new TransactionHistoryQuery(CUSTOMER, HistoryFilter.empty(), after, limit));
 
+        // then
         assertThat(transactions.lastCriteria().after()).isEqualTo(after);
         assertThat(transactions.lastPagination()).isEqualTo(limit);
     }
 
     @Test
     void should_keep_the_next_page_flag_of_the_query() {
+        // given
         transactions.give(deposit("COMPLETED"), deposit("COMPLETED"));
 
+        // when
         PageResult<TransactionSummary> page = history.execute(
                 new TransactionHistoryQuery(CUSTOMER, HistoryFilter.empty(), null, Pagination.of(1)));
 
+        // then
         assertThat(page.content()).hasSize(1);
         assertThat(page.hasNext()).isTrue();
     }
@@ -281,27 +391,42 @@ class TransactionHistoryServiceTest {
             "FAILED, FAILED", "AUTHORIZATION_FAILED, FAILED", "CAPTURE_FAILED, FAILED",
             "REVERSED, REFUNDED"})
     void should_show_every_lifecycle_state_as_the_status_the_customer_understands(String state, CustomerStatus shown) {
+        // given
         transactions.give(deposit(state));
 
-        assertThat(readOnly().status()).isEqualTo(shown);
+        // when
+        TransactionSummary summary = readOnly();
+
+        // then
+        assertThat(summary.status()).isEqualTo(shown);
     }
 
     @Test
     void should_refuse_a_row_whose_state_the_domain_does_not_know() {
+        // given
         transactions.give(deposit("LOST_IN_TRANSIT"));
 
-        assertThatThrownBy(() -> read(HistoryFilter.empty()))
+        // when
+        Throwable thrown = catchThrowable(() -> read(HistoryFilter.empty()));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("LOST_IN_TRANSIT");
     }
 
     @Test
     void should_sign_every_kind_by_the_side_of_the_wallet_it_is_on() {
+        // given
         transactions.give(deposit("COMPLETED"), withdrawal(), transferToOther(),
                 row(TransactionType.P2P_TRANSFER, OTHER_WALLET, WALLET, "COMPLETED", PaymentMethod.WALLET,
                         "+237", "699887766"));
 
-        assertThat(read(HistoryFilter.empty()).content())
+        // when
+        PageResult<TransactionSummary> page = read(HistoryFilter.empty());
+
+        // then
+        assertThat(page.content())
                 .extracting(TransactionSummary::kind, summary -> summary.signedAmount().signum())
                 .containsExactlyInAnyOrder(
                         tuple(TransactionKind.DEPOSIT, 1),
@@ -312,36 +437,62 @@ class TransactionHistoryServiceTest {
 
     @Test
     void should_name_no_counterpart_when_only_the_number_is_missing() {
+        // given
         transactions.give(row(TransactionType.P2P_TRANSFER, WALLET, OTHER_WALLET, "COMPLETED", PaymentMethod.WALLET,
                 "+237", null));
 
-        assertThat(readOnly().counterpart()).isNull();
+        // when
+        TransactionSummary summary = readOnly();
+
+        // then
+        assertThat(summary.counterpart()).isNull();
     }
 
     @Test
     void should_accept_a_window_open_on_one_side() {
-        read(new HistoryFilter(null, null, LocalDate.of(2026, 10, 1), null));
-        assertThat(transactions.lastCriteria().until()).isNull();
+        // given
+        HistoryFilter onlyAStart = new HistoryFilter(null, null, LocalDate.of(2026, 10, 1), null);
+        HistoryFilter onlyAnEnd = new HistoryFilter(null, null, null, LocalDate.of(2026, 10, 1));
 
-        read(new HistoryFilter(null, null, null, LocalDate.of(2026, 10, 1)));
-        assertThat(transactions.lastCriteria().from()).isNull();
+        // when
+        read(onlyAStart);
+        HistoryCriteria fromAStart = transactions.lastCriteria();
+        read(onlyAnEnd);
+        HistoryCriteria fromAnEnd = transactions.lastCriteria();
+
+        // then
+        assertThat(fromAStart.until()).isNull();
+        assertThat(fromAnEnd.from()).isNull();
     }
 
     @Test
     void should_refuse_a_query_without_a_customer_a_filter_or_a_page() {
-        assertThatThrownBy(() -> new TransactionHistoryQuery(null, HistoryFilter.empty(), null, Pagination.firstPage()))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Customer");
-        assertThatThrownBy(() -> new TransactionHistoryQuery(CUSTOMER, null, null, Pagination.firstPage()))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Filter");
-        assertThatThrownBy(() -> new TransactionHistoryQuery(CUSTOMER, HistoryFilter.empty(), null, null))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Pagination");
+        // given
+        HistoryFilter filter = HistoryFilter.empty();
+        Pagination page = Pagination.firstPage();
+
+        // when
+        Throwable noCustomer = catchThrowable(() -> new TransactionHistoryQuery(null, filter, null, page));
+        Throwable noFilter = catchThrowable(() -> new TransactionHistoryQuery(CUSTOMER, null, null, page));
+        Throwable noPage = catchThrowable(() -> new TransactionHistoryQuery(CUSTOMER, filter, null, null));
+
+        // then
+        assertThat(noCustomer).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Customer");
+        assertThat(noFilter).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Filter");
+        assertThat(noPage).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Pagination");
     }
 
     @Test
     void should_refuse_a_cursor_missing_one_of_its_two_parts() {
-        assertThatThrownBy(() -> new HistoryCursor(null, new Id("trx-1")))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new HistoryCursor(NOW, null))
-                .isInstanceOf(IllegalArgumentException.class);
+        // given
+        Id item = new Id("trx-1");
+
+        // when
+        Throwable noInstant = catchThrowable(() -> new HistoryCursor(null, item));
+        Throwable noItem = catchThrowable(() -> new HistoryCursor(NOW, null));
+
+        // then
+        assertThat(noInstant).isInstanceOf(IllegalArgumentException.class);
+        assertThat(noItem).isInstanceOf(IllegalArgumentException.class);
     }
 }

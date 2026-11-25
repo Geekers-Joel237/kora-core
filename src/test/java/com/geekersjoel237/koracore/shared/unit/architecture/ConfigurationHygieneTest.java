@@ -112,9 +112,13 @@ class ConfigurationHygieneTest {
     }
 
     @Test
-    void no_sensitive_property_declares_a_fallback() {
+    void should_declare_no_fallback_for_a_sensitive_property() {
+        // given
+        List<Path> files = configurationFiles();
+
+        // when
         List<String> offenders = new ArrayList<>();
-        for (Path file : configurationFiles()) {
+        for (Path file : files) {
             List<String> lines = readLines(file);
             for (int i = 0; i < lines.size(); i++) {
                 int lineNumber = i + 1;
@@ -123,6 +127,7 @@ class ConfigurationHygieneTest {
             }
         }
 
+        // then
         assertThat(offenders)
                 .withFailMessage("""
                         A sensitive property declares a fallback value.
@@ -135,11 +140,14 @@ class ConfigurationHygieneTest {
     }
 
     @Test
-    void every_referenced_variable_is_documented_in_env_example() {
+    void should_document_every_referenced_variable_in_env_example() {
+        // given
         Set<String> documented = envExampleKeys();
-        Set<String> missing = new LinkedHashSet<>();
+        List<Path> files = configurationFiles();
 
-        for (Path file : configurationFiles()) {
+        // when
+        Set<String> missing = new LinkedHashSet<>();
+        for (Path file : files) {
             Matcher matcher = ENV_PLACEHOLDER.matcher(String.join("\n", readLines(file)));
             while (matcher.find()) {
                 String variable = matcher.group(1);
@@ -149,6 +157,7 @@ class ConfigurationHygieneTest {
             }
         }
 
+        // then
         assertThat(missing)
                 .withFailMessage("""
                         Environment variables are referenced but absent from .env.example.
@@ -160,10 +169,17 @@ class ConfigurationHygieneTest {
     }
 
     @Test
-    void the_scan_covers_at_least_one_configuration_file() {
-        assertThat(configurationFiles())
+    void should_cover_at_least_one_configuration_file() {
+        // given
+        Path resources = MAIN_RESOURCES;
+
+        // when
+        List<Path> files = configurationFiles();
+
+        // then
+        assertThat(files)
                 .withFailMessage("No configuration file found under %s — both guards would pass vacuously.",
-                        MAIN_RESOURCES.toAbsolutePath())
+                        resources.toAbsolutePath())
                 .isNotEmpty();
     }
 
@@ -176,8 +192,15 @@ class ConfigurationHygieneTest {
             "some.access.token=${TOKEN:abc}",
             "SPRING_DATASOURCE_PASSWORD:${PG_PASSWORD:root}"
     })
-    void detects_a_sensitive_fallback(String line) {
-        assertThat(sensitiveFallback(line))
+    void should_detect_a_sensitive_fallback(String line) {
+        // given
+        String candidate = line;
+
+        // when
+        Optional<String> flagged = sensitiveFallback(candidate);
+
+        // then
+        assertThat(flagged)
                 .withFailMessage("'%s' should have been flagged.", line)
                 .isPresent();
     }
@@ -194,16 +217,27 @@ class ConfigurationHygieneTest {
             "",
             "   "
     })
-    void accepts_a_clean_line(String line) {
-        assertThat(sensitiveFallback(line))
+    void should_accept_a_clean_line(String line) {
+        // given
+        String candidate = line;
+
+        // when
+        Optional<String> flagged = sensitiveFallback(candidate);
+
+        // then
+        assertThat(flagged)
                 .withFailMessage("'%s' should NOT have been flagged.", line)
                 .isEmpty();
     }
 
     @Test
-    void no_credential_is_hard_coded() {
+    void should_hard_code_no_credential() {
+        // given
+        List<Path> files = configurationFiles();
+
+        // when
         List<String> offenders = new ArrayList<>();
-        for (Path file : configurationFiles()) {
+        for (Path file : files) {
             List<String> lines = readLines(file);
             for (int i = 0; i < lines.size(); i++) {
                 int lineNumber = i + 1;
@@ -212,6 +246,7 @@ class ConfigurationHygieneTest {
             }
         }
 
+        // then
         assertThat(offenders)
                 .withFailMessage("""
                         A credential is written directly into a configuration file.
@@ -222,9 +257,13 @@ class ConfigurationHygieneTest {
     }
 
     @Test
-    void example_files_carry_no_usable_credential() {
+    void should_carry_no_usable_credential_in_the_example_files() {
+        // given
+        List<Path> files = List.of(ENV_EXAMPLE);
+
+        // when
         List<String> offenders = new ArrayList<>();
-        for (Path file : List.of(ENV_EXAMPLE)) {
+        for (Path file : files) {
             List<String> lines = readLines(file);
             for (int i = 0; i < lines.size(); i++) {
                 String trimmed = lines.get(i).strip();
@@ -240,6 +279,7 @@ class ConfigurationHygieneTest {
             }
         }
 
+        // then
         assertThat(offenders)
                 .withFailMessage("""
                         A versioned example file carries a credential that could be used as-is.
@@ -259,8 +299,15 @@ class ConfigurationHygieneTest {
             "kora.security.jwt.secret=kora-core-default-secret-key-must-be-32-chars!",
             "      secret: some-literal-key"
     })
-    void detects_a_hard_coded_credential(String line) {
-        assertThat(hardcodedCredential(line))
+    void should_detect_a_hard_coded_credential(String line) {
+        // given
+        String candidate = line;
+
+        // when
+        Optional<String> flagged = hardcodedCredential(candidate);
+
+        // then
+        assertThat(flagged)
                 .withFailMessage("'%s' should have been flagged.", line)
                 .isPresent();
     }
@@ -276,23 +323,44 @@ class ConfigurationHygieneTest {
             "    image: 'postgres:17.7-alpine'",
             "# PGADMIN_DEFAULT_PASSWORD: root"
     })
-    void accepts_a_line_without_a_hard_coded_credential(String line) {
-        assertThat(hardcodedCredential(line))
+    void should_accept_a_line_without_a_hard_coded_credential(String line) {
+        // given
+        String candidate = line;
+
+        // when
+        Optional<String> flagged = hardcodedCredential(candidate);
+
+        // then
+        assertThat(flagged)
                 .withFailMessage("'%s' should NOT have been flagged.", line)
                 .isEmpty();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"<openssl rand -hex 16>", "<openssl rand -base64 48>"})
-    void accepts_the_command_that_generates_the_value_as_an_example(String value) {
-        assertThat(isGeneratorPlaceholder(value)).isTrue();
+    void should_accept_the_command_that_generates_the_value_as_an_example(String value) {
+        // given
+        String example = value;
+
+        // when
+        boolean accepted = isGeneratorPlaceholder(example);
+
+        // then
+        assertThat(accepted).isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"CHANGE_ME_local_only", "REPLACE_ME", "hunter2", "<>", "< >",
             "prefix-<openssl rand -hex 16>", "<openssl rand -hex 16>-suffix"})
-    void refuses_anything_else_as_an_example_value(String value) {
-        assertThat(isGeneratorPlaceholder(value)).isFalse();
+    void should_refuse_anything_else_as_an_example_value(String value) {
+        // given
+        String example = value;
+
+        // when
+        boolean accepted = isGeneratorPlaceholder(example);
+
+        // then
+        assertThat(accepted).isFalse();
     }
 
     private static boolean isGeneratorPlaceholder(String value) {
