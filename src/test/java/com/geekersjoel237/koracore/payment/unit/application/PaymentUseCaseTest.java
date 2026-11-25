@@ -14,6 +14,7 @@ import com.geekersjoel237.koracore.payment.application.command.expireAuthorizati
 import com.geekersjoel237.koracore.payment.domain.enums.TriggerSource;
 import com.geekersjoel237.koracore.payment.domain.exception.AccountBlockedException;
 import com.geekersjoel237.koracore.payment.domain.exception.AccountNotFoundException;
+import com.geekersjoel237.koracore.payment.domain.exception.PaymentProviderException;
 import com.geekersjoel237.koracore.payment.domain.model.state.TransactionState;
 import com.geekersjoel237.koracore.payment.domain.exception.AccountSuspendedException;
 import com.geekersjoel237.koracore.auth.domain.exception.CustomerNotFoundException;
@@ -940,6 +941,35 @@ class PaymentUseCaseTest {
             assertEquals("REVERSED", last.snapshot().newState());
             assertEquals("customer dispute", last.snapshot().notes());
             assertEquals("op-001", last.snapshot().actorId());
+        }
+
+        @Test
+        void the_history_of_a_release_keeps_the_provider_s_reversal_reference() {
+            Id transactionId = authorized(TransactionType.CASH_OUT, AMOUNT_5K);
+
+            reversePayment.execute(new ReversePaymentCommand(
+                    transactionId, new Id("op-001"), "customer dispute", Id.generate()));
+
+            TrxStateHistoric release = persisted(transactionId.value()).history().getLast();
+            assertEquals("REVERSED", release.snapshot().newState());
+            assertThat(release.snapshot().providerRef())
+                    .describedAs("the proof that the provider gave the funds back")
+                    .isNotNull()
+                    .isEqualTo(provider.lastReversalReference());
+        }
+
+        @Test
+        void a_release_the_provider_refuses_leaves_the_payment_authorized_and_its_funds_held() {
+            Id transactionId = authorized(TransactionType.CASH_OUT, AMOUNT_5K);
+            provider.setBehavior(InMemoryPaymentProviderAdapter.Behavior.FAIL_ON_REVERSE);
+
+            assertThatThrownBy(() -> reversePayment.execute(new ReversePaymentCommand(
+                    transactionId, new Id("op-001"), "customer dispute", Id.generate())))
+                    .isInstanceOf(PaymentProviderException.class);
+
+            assertEquals(TransactionState.AUTHORIZED, persisted(transactionId.value()).snapshot().state());
+            assertThat(authorizationRecordRepo.findActiveByTransactionId(transactionId)).isPresent();
+            assertTrue(AMOUNT_5K.equals(walletOf(CUST_ID_A).snapshot().reserved()));
         }
 
         @Test

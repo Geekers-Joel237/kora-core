@@ -58,15 +58,14 @@ public class MobileMoneyPaymentProviderAdapter {
 
         return new AuthorizationResult(
                 UUID.randomUUID().toString(),
-                Instant.now().plus(15, ChronoUnit.MINUTES),
-                true);
+                Instant.now().plus(15, ChronoUnit.MINUTES));
     }
 
     public CaptureResult capture(String authorizationReference, Id correlationId) {
         log.debug("capture — authRef={} correlationId={}", authorizationReference, correlationId.value());
         checkBehavior(Checkpoint.CAPTURE);
         simulateLatency(captureMs);
-        return new CaptureResult(UUID.randomUUID().toString(), true);
+        return new CaptureResult(UUID.randomUUID().toString());
     }
 
 
@@ -74,7 +73,7 @@ public class MobileMoneyPaymentProviderAdapter {
         log.debug("reverse — ref={} amount={} correlationId={}", reference, amount.value(), correlationId.value());
         checkBehavior(Checkpoint.REVERSE);
         simulateLatency(captureMs);
-        return new ReverseResult(UUID.randomUUID().toString(), true);
+        return new ReverseResult(UUID.randomUUID().toString());
     }
 
     private void checkBehavior(Checkpoint checkpoint) {

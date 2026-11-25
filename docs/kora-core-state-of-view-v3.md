@@ -398,7 +398,7 @@ wrong. Each change also has a dated note under its limit.
 | L-10 | **Closed** 2026-10-16 | Reproduced first, then fixed on this branch. See the note under L-10 |
 | L-11 | **Closed** 2026-10-17 | `kora_migration` owns the schema, the application connects as `kora_app`, DML only |
 | L-12 | **Closed** 2026-10-17 | A provider timeout leaves the transaction `UNKNOWN`, for reconciliation to resolve |
-| L-13 | Partly closed 2026-10-17 | Provider refusal mapped to 502. Still open: `ReverseResult.success` is ignored |
+| L-13 | **Closed** 2026-11-25 | A refusal is an exception only, and the release records the provider's reversal reference (§9.2, R-3) |
 | L-14 | **Withdrawn** | Not a limit |
 | L-15 | Open | |
 
@@ -529,6 +529,13 @@ named methods and a rollback happens by throwing.
   still marks the transaction `REVERSED`, cancels the authorization record and releases the
   hold, while the provider keeps the funds. Its `reversalReference` is dropped, and the history
   row of the release records `providerRef = null` (line 162).
+
+  > **Closed — 2026-11-25.** A refusal is an exception and only an exception: `success` left
+  > `AuthorizationResult`, `CaptureResult` and `ReverseResult`, where no caller read it, so a
+  > returned result always means the provider did what was asked. A refused release raises
+  > `PaymentProviderException`: 502, and the payment stays `AUTHORIZED` with its authorization
+  > and its hold, now pinned by a test. The release's history row records the provider's
+  > reversal reference.
 - **R-4 · Medium — the correlation id comes from the body.** The `X-Correlation-Id` header the
   endpoint declares is ignored — the known gap of `CLAUDE.md` §9. Across every command, the
   anti-replay middleware records the id before the command runs: a reversal refused by the
