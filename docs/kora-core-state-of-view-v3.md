@@ -450,7 +450,8 @@ unchanged.
 855 tests, 0 failures, 2 skipped (`ProviderSuccessLostE2ETest`, disabled on purpose for L-2).
 Sections 0 to 8 stay as written. This section records the state of every limit, an
 end-to-end review of the operator reversal, the place of the OTP mail in the auth
-transactions, the error contract, tracing and correlation, and what changed since §8. Every claim below
+transactions, the error contract, tracing and correlation, and what changed since §8; §9.10,
+added 2026-11-29, studies the authorization record. Every claim below
 was re-read in the code at that commit; what was established by reading only, and not by a
 test, says so.
 
@@ -481,6 +482,7 @@ test, says so.
 | N-7 | **Closed** 2026-11-24 | Every problem carries a `type` and a stable `code`, catalogued in `docs/problems.md` (§9.4) |
 | N-8 | **Closed** 2026-11-24 for the correlation id; tracing open | Every command answers with its correlation id, in a header and in its problem; reads carry none by design, and nothing is traced yet (§9.4, §9.5) |
 | N-10 | **Closed** 2026-11-25 — new | A refused transition named its states by their Java object: `ReversedState@6335a939` reached the client, different on every run (§9.2, R-2) |
+| N-11 | **Accepted** 2026-11-29 — new | The `AuthorizationRecord` does almost none of what it was designed for: no committed transaction is ever `AUTHORIZED`, so the expiry job is dormant; its TTL ignores the provider's `expiresAt`; it rolls back with TX-2 and does not cover L-2. Option A chosen (§9.10) |
 | N-9 | **Closed** 2026-11-24 for the correlation id | Every line logged during a request or a command names its correlation id, observed in a captured log (§9.5) |
 
 Unchanged since §3.5: no measurement above 25 req/s; one Tomcat thread blocked per provider
@@ -741,8 +743,102 @@ operator action, and its audit trail can be forged.
 | 10 | **One error contract**: a problem detail for 401 and 403, a stable `type` and `code` per problem, the correlation id returned in a header and in every problem — done 2026-11-24 | N-6, N-7, N-8 |
 | 11 | **A trace id on every request**, read or write: Micrometer Tracing with the OpenTelemetry bridge, the id in the logs, in a response header and in every problem; the correlation id added to the log pattern | N-8, N-9, first step of L-15 |
 | 12 | Fix the drift of §9.8 in `ROADMAP.md` | §9.8 |
+| 13 | **Settle the provider semantics in an ADR** — one phase or two per payment method, Kora's own reference accepted or not — then **a journal of provider operations written before the call**, in Step 4 (§9.10, options F and D) | N-11, L-2, G-1 |
+
+### 9.10 The authorization record, and what Kora knows of a provider operation
+
+*Added 2026-11-29, at `f0a1292` on `develop`. Established by reading `CashInService`,
+`CashOutService`, `ExpireAuthorizationsService`, `ReversePaymentService`,
+`MobileMoneyPaymentProviderAdapter` and ADR-002, ADR-004 and ADR-008, and by drawing every flow in
+[architecture/sequence-diagrams.md](./architecture/sequence-diagrams.md); not reproduced by a
+new test.*
+
+**N-11 · The `AuthorizationRecord` does almost none of what it was designed for.**
+
+**The problem to solve.** The record is a symptom. The question underneath is: *what does
+Kora know of an operation at the provider, and from when?* Today Kora learns about a provider
+operation only once both provider calls have answered, inside TX-2. Four holes follow:
+
+| | Hole | Today |
+|---|---|---|
+| **L-2** | The provider moved the money, then TX-2 fails | No internal trace: the provider reference is lost with the rollback |
+| **G-1** (ADR-004) | A crash between TX-1 and TX-2 | The transaction stays `INITIALIZED` and a cash-out's hold `ACTIVE`, for good (L-3) |
+| **UNKNOWN** | A provider timeout | The transaction waits for a reconciliation that does not exist yet (Step 6) |
+| **TTL** | An authorization that expires | The expiry job is never given anything to act on |
+
+**What the record was meant to be.** ADR-002, section `AUTHORIZED`: Kora's trace of an
+authorization granted by the provider — its `providerReference`, needed to capture, cancel or
+reconcile; the authorized amount; and a lifetime, past which the provider invalidates the
+authorization and the reserved funds are released. ADR-002 also gave it the reservation of the
+funds; since ADR-008 that belongs to `FundsHold`. The two objects now live apart:
+
+| Object | What it says | States | What ends it |
+|---|---|---|---|
+| `AuthorizationRecord` | the provider authorized this, under this reference | `ACTIVE` → `CONSUMED` · `CANCELLED` · `EXPIRED` | it is closed, never released |
+| `FundsHold` | these wallet funds are set aside | `ACTIVE` → `CONSUMED` · `RELEASED` | `Ledger.release`, which gives the available balance back |
+
+**Where it is created and closed today.** Always after the provider answered, never in TX-1:
+
+| Path | Created | Closed | Real lifetime |
+|---|---|---|---|
+| Success — `settle`, TX-2 | `ACTIVE` | `consume()`, same transaction | none: an audit row |
+| Capture refused — `failCapture` | `ACTIVE` | `cancel()`, same transaction | none: an audit row |
+| Capture timed out — `recordCaptureUnknown` | `ACTIVE` | never | **the only real one**: it keeps the provider reference for reconciliation, and the expiry job skips it because the transaction is `UNKNOWN` |
+| Authorization refused or timed out | — | — | the provider authorized nothing, so there is nothing to record |
+| Reversal of an `AUTHORIZED` payment | — | `cancel()` | endpoint closed since 2026-11-25 |
+| Expiry job | — | `expire()` | only for a transaction whose `state` is `AUTHORIZED`, or one that no longer exists |
+
+**What falls short.**
+
+- **The TTL protects nothing.** The expiry job reads the `state` column of the transaction row,
+  not its history. TX-2 walks the lifecycle one transition at a time and records each one, so
+  the history does show `AUTHORIZED` and `CAPTURED`; but the row is written with the state TX-2
+  ends on — `COMPLETED`, `CAPTURE_FAILED`, or `UNKNOWN`. No row waits in `AUTHORIZED` between
+  two transactions, so no active record is ever attached to one. The job is correct and
+  tested — `PaymentUseCaseTest.AuthorizationExpiry` — but its tests build their `AUTHORIZED`
+  transaction by hand (the `authorized()` helper); no use case produces that case today.
+- **The TTL is invented.** `AuthorizationResult` returns the provider's `expiresAt`, and nothing
+  reads it: every record gets a hard-coded `AUTHORIZATION_TTL` of 15 minutes, in both
+  `CashInService` and `CashOutService`. A record would expire on Kora's clock, not the
+  provider's.
+- **It does not cover L-2.** ADR-004 counts on it to detect a provider success followed by a
+  failed TX-2 (G-2, G-3). Created inside TX-2, it rolls back with TX-2 (§3.1, L-2), so the
+  provider reference is lost exactly when it is needed. `ProviderSuccessLostE2ETest`
+  reproduces it, disabled.
+- **The two-phase model comes from cards.** The provider port forces an `authorize` then a
+  `capture` on every method, and the simulator invents both for Orange Money and MoMo. As far
+  as their public APIs go — to be checked against their documentation before any decision —
+  a mobile-money collection is a single request answered *pending*, then *successful* or
+  *failed* by callback or by status polling, and it takes **the caller's own reference**
+  (`X-Reference-Id` at MoMo) before the call. An authorization with its own lifetime is a card
+  concept that Kora's mobile-money methods may not have.
+
+**The options studied.**
+
+| | Option | What it solves | What it costs | Verdict |
+|---|---|---|---|---|
+| **A** | Keep the code; document the record as an audit trace and the expiry job as dormant | Nothing; every hole stays listed and accepted until Steps 5 and 6 | A tested job for a case no flow produces, a TTL that does not match the provider's | **Chosen 2026-11-29**, as a transitional state |
+| **B** | Remove the TTL and the expiry job; the record stays an audit row | Dead code and a false promise | The job comes back as soon as a state `AUTHORIZED` is committed — cards, an asynchronous capture | Only if Kora settles on a single phase for mobile money |
+| **C** | Commit the authorization as soon as it arrives: a small transaction after `authorize` moves the transaction to `AUTHORIZED` and saves the record `ACTIVE`, then capture, then TX-2 | The TTL and the job regain their meaning; the provider reference survives a failed capture or TX-2 | One more transaction per payment; `AUTHORIZED` visible to the customer as `PENDING`; a new crash window between authorization and capture | **Rejected on its own.** If the capture succeeds at the provider and TX-2 then fails — L-2 — the transaction stays `AUTHORIZED` with an active record. At the end of the TTL, the expiry job does what it is written to do: it fails the payment and **releases the hold**. On a cash-out the provider has paid the customer and Kora gives the funds back as well — a double spend. Safe only if the job asks the provider before failing anything, that is, once it is a small reconciler |
+| **D** | A journal of provider operations, written before the call: TX-1 records an intent — operation, amount, **Kora's own reference**, sent to the provider as its idempotency key — `PENDING`, and each provider answer updates it; the record becomes one step of that journal | The only option that closes L-2 and G-1: even after a crash before the provider's reference came back, Kora's own reference lets it ask the provider what happened. It also gives `UNKNOWN` a way out | One more write per provider call; a schema to design; the provider must accept Kora's reference and be idempotent on it — the simulator does not today | **The direction.** The common ground of Step 4 (`idempotency_log`, and "what to do if the provider answers after the timeout?"), Step 5 (a saga needs the persisted state of each step) and Step 6 (reconciliation compares this journal with the provider's reports); recommendation 2 of §5 |
+| **E** | Saga and outbox, Step 5: each step a persisted event, with compensations | The target | The most expensive, and it needs D anyway | Not an alternative to D: what follows it |
+| **F** | Model each method as it is: one phase for Orange Money and MoMo, two phases with a TTL for cards | The domain says the truth; the record lives only where an authorization exists | Touches ADR-002, the lifecycle, `PaymentProviderPort` and the contracts | **A question to settle first.** Until it is, any investment in the lifetime of a mobile-money authorization may be thrown away |
+
+**Decision — 2026-11-29: option A.** The code does not change. The `AuthorizationRecord` is,
+today, an audit row of what the provider authorized, and the one carrier of a provider
+reference when a capture times out; the expiry job is correct, tested, and dormant. Three
+rules hold until the journal of option D replaces this design:
+
+- **Never commit `AUTHORIZED` without changing the expiry job first.** Option C's double spend
+  is what the current job would do to such a transaction the day TX-2 fails after a capture.
+- **Do not invest in the record's lifetime** before option F is settled.
+- **L-2, L-3 and `UNKNOWN` stay accepted** as in §9.1, to be closed by Steps 4 to 6.
+
+**Next.** Settle option F in an ADR, from the real API documentation of Orange Money and MoMo:
+whether an authorization exists apart from the capture, and whether a caller's reference is
+accepted. Then build option D in Step 4; the use of the provider's `expiresAt` comes with it.
 
 ---
 
-*v1 — Step 1 snapshot · v2 — Steps 3 and 2A · v3 — review at `d28a6be`, status updated 2026-10-17 and 2026-11-23.*
+*v1 — Step 1 snapshot · v2 — Steps 3 and 2A · v3 — review at `d28a6be`, status updated 2026-10-17 and 2026-11-23, §9.10 added 2026-11-29.*
 *[github.com/Geekers-Joel237](https://github.com/Geekers-Joel237) · [geekersjoel237.substack.com](https://geekersjoel237.substack.com)*
