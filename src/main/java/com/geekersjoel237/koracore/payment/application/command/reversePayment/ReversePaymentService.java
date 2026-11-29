@@ -11,6 +11,7 @@ import com.geekersjoel237.koracore.payment.domain.model.AuthorizationRecord;
 import com.geekersjoel237.koracore.payment.domain.model.Transaction;
 import com.geekersjoel237.koracore.payment.domain.model.TrxStateHistoric;
 import com.geekersjoel237.koracore.payment.domain.model.state.TransactionState;
+import com.geekersjoel237.koracore.payment.domain.vo.ReverseResult;
 import com.geekersjoel237.koracore.payment.ports.out.repository.AccountRepository;
 import com.geekersjoel237.koracore.payment.ports.out.repository.AuthorizationRecordRepository;
 import com.geekersjoel237.koracore.payment.ports.out.repository.FundsHoldRepository;
@@ -70,12 +71,13 @@ public final class ReversePaymentService implements ReversePaymentCommandHandler
         if (plan.holdToRelease() == null)
             return retry.execute(() -> boundary.execute(() -> compensate(cmd)));
 
+        ReverseResult release;
         try {
-            provider.reverse(plan.paymentMethod(), plan.holdToRelease(), plan.amount(), cmd.correlationId());
+            release = provider.reverse(plan.paymentMethod(), plan.holdToRelease(), plan.amount(), cmd.correlationId());
         } catch (PaymentTimeoutProviderException e) {
             return retry.execute(() -> boundary.execute(() -> recordReversalUnknown(cmd)));
         }
-        return retry.execute(() -> boundary.execute(() -> recordRelease(cmd)));
+        return retry.execute(() -> boundary.execute(() -> recordRelease(cmd, release.reversalReference())));
     }
 
     private Plan classify(ReversePaymentCommand cmd) {
@@ -92,7 +94,7 @@ public final class ReversePaymentService implements ReversePaymentCommandHandler
         throw new InvalidStateTransitionException(state, TransactionState.REVERSED);
     }
 
-    private ReversePaymentResult recordRelease(ReversePaymentCommand cmd) {
+    private ReversePaymentResult recordRelease(ReversePaymentCommand cmd, String reversalReference) {
         Transaction tx = reload(cmd.transactionId());
 
         AuthorizationRecord record = findActiveAuthorization(cmd.transactionId());
@@ -104,7 +106,7 @@ public final class ReversePaymentService implements ReversePaymentCommandHandler
         });
 
         tx.reverse();
-        recordTransition(cmd, tx, TransactionState.AUTHORIZED);
+        recordTransition(cmd, tx, TransactionState.AUTHORIZED, reversalReference);
         transactionRepository.save(tx);
         return ReversePaymentResult.of(tx);
     }
@@ -113,7 +115,7 @@ public final class ReversePaymentService implements ReversePaymentCommandHandler
         Transaction tx = reload(cmd.transactionId());
         TransactionState from = tx.snapshot().state();
         tx.markUnknown();
-        recordTransition(cmd, tx, from);
+        recordTransition(cmd, tx, from, null);
         transactionRepository.save(tx);
         return ReversePaymentResult.of(tx);
     }
@@ -132,7 +134,7 @@ public final class ReversePaymentService implements ReversePaymentCommandHandler
         accountRepository.save(destination);
 
         tx.reverse();
-        recordTransition(cmd, tx, state);
+        recordTransition(cmd, tx, state, null);
         transactionRepository.save(tx);
         return ReversePaymentResult.of(tx);
     }
@@ -154,10 +156,10 @@ public final class ReversePaymentService implements ReversePaymentCommandHandler
                 .orElseThrow();
     }
 
-    private void recordTransition(ReversePaymentCommand cmd, Transaction tx, TransactionState from) {
+    private void recordTransition(ReversePaymentCommand cmd, Transaction tx, TransactionState from, String providerRef) {
         trxHistoricStatesRepository.save(TrxStateHistoric.of(
                 tx.snapshot().transactionId(), from, tx.snapshot().state(),
-                TriggerSource.OPERATOR_ACTION, cmd.correlationId(), null,
+                TriggerSource.OPERATOR_ACTION, cmd.correlationId(), providerRef,
                 cmd.actorId(), cmd.reason()));
     }
 

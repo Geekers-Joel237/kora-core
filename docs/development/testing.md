@@ -103,9 +103,17 @@ gate.
 
 Each contract case is compared — status, content type and body — to a committed file under
 `src/test/resources/contracts/`. A difference writes a `*.received.json` beside it and fails
-the build. `PaymentOpenApiContractTest` compares `/v3/api-docs` to
-[`api-contract/payments.openapi.json`](../../api-contract/payments.openapi.json) and asserts
-that the responses it declares are exactly the ones the contract tests observe.
+the build. Two published documents are held to them, each asserting that the responses it
+declares are exactly the ones its contract tests observe:
+
+- `PaymentOpenApiContractTest` — [`api-contract/payments.openapi.json`](../../api-contract/payments.openapi.json),
+  the customer journey the mobile client consumes, against `contracts/payment/`;
+- `AdminOpenApiContractTest` — [`api-contract/admin.openapi.json`](../../api-contract/admin.openapi.json),
+  the operator surface, against `contracts/admin/`. Commented out, with the reversal endpoint,
+  since 2026-11-25.
+
+A path variable is matched to its template: `/admin/payments/{txId}/reverse` declares what
+`/admin/payments/5555…/reverse` observes.
 
 A boundary therefore changes only through a reviewed diff of those files. To accept an
 intended change, replace the committed file with its `*.received.json` and commit both

@@ -1,0 +1,18 @@
+{
+  "operation" : "POST /admin/payments/55555555-5555-5555-5555-555555555555/reverse",
+  "status" : 400,
+  "contentType" : "application/problem+json",
+  "body" : {
+    "detail" : "Request validation failed",
+    "instance" : "/admin/payments/55555555-5555-5555-5555-555555555555/reverse",
+    "status" : 400,
+    "title" : "Bad Request",
+    "type" : "https://github.com/Geekers-Joel237/kora-core/blob/develop/docs/problems.md#validation-failed",
+    "code" : "VALIDATION_FAILED",
+    "violations" : [ {
+      "field" : "reason",
+      "message" : "Reason is required for reversal — audit trail obligation"
+    } ],
+    "correlationId" : "33333333-3333-3333-3333-333333333333"
+  }
+}

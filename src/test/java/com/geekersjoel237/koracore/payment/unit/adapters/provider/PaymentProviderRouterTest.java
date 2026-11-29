@@ -106,19 +106,19 @@ class PaymentProviderRouterTest {
         public AuthorizationResult authorize(Amount amount, Id correlationId,
                                              ProviderOperationType operationType, PhoneNumber customerPhone) {
             calls.add("authorize");
-            return new AuthorizationResult("auth-ref", Instant.now(), true);
+            return new AuthorizationResult("auth-ref", Instant.now());
         }
 
         @Override
         public CaptureResult capture(String authorizationReference, Id correlationId) {
             calls.add("capture");
-            return new CaptureResult("capture-ref", true);
+            return new CaptureResult("capture-ref");
         }
 
         @Override
         public ReverseResult reverse(String reference, Amount amount, Id correlationId) {
             calls.add("reverse");
-            return new ReverseResult("reverse-ref", true);
+            return new ReverseResult("reverse-ref");
         }
     }
 }

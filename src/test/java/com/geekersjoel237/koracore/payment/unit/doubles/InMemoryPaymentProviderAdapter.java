@@ -25,6 +25,7 @@ public class InMemoryPaymentProviderAdapter implements PaymentProviderPort {
     private int authorizeCalls = 0;
     private int captureCalls = 0;
     private String lastAuthorizationReference = null;
+    private String lastReversalReference = null;
 
     public InMemoryPaymentProviderAdapter(Behavior behavior) {
         this.behavior = behavior;
@@ -37,6 +38,7 @@ public class InMemoryPaymentProviderAdapter implements PaymentProviderPort {
     public int authorizeCalls() { return authorizeCalls; }
     public int captureCalls()   { return captureCalls; }
     public String lastAuthorizationReference() { return lastAuthorizationReference; }
+    public String lastReversalReference() { return lastReversalReference; }
 
     public ProviderOperationType getLastOperationType() { return lastOperationType; }
     public PhoneNumber getLastCustomerPhone()           { return lastCustomerPhone; }
@@ -47,6 +49,7 @@ public class InMemoryPaymentProviderAdapter implements PaymentProviderPort {
         this.authorizeCalls = 0;
         this.captureCalls = 0;
         this.lastAuthorizationReference = null;
+        this.lastReversalReference = null;
     }
 
     @Override
@@ -67,8 +70,7 @@ public class InMemoryPaymentProviderAdapter implements PaymentProviderPort {
         lastAuthorizationReference = UUID.randomUUID().toString();
         return new AuthorizationResult(
                 lastAuthorizationReference,
-                Instant.now().plus(15, ChronoUnit.MINUTES),
-                true);
+                Instant.now().plus(15, ChronoUnit.MINUTES));
     }
 
     @Override
@@ -78,14 +80,17 @@ public class InMemoryPaymentProviderAdapter implements PaymentProviderPort {
             throw new PaymentProviderException("Provider simulated capture failure");
         if (behavior == Behavior.TIMEOUT_ON_CAPTURE)
             throw new PaymentTimeoutProviderException("Provider simulated capture timeout");
-        return new CaptureResult(UUID.randomUUID().toString(), true);
+        return new CaptureResult(UUID.randomUUID().toString());
     }
 
     @Override
     public ReverseResult reverse(PaymentMethod paymentMethod, String reference, Amount amount, Id correlationId) {
+        if (behavior == Behavior.FAIL_ON_REVERSE)
+            throw new PaymentProviderException("Provider simulated reversal refusal");
         if (behavior == Behavior.TIMEOUT_ON_REVERSE)
             throw new PaymentTimeoutProviderException("Provider simulated reversal timeout");
-        return new ReverseResult(UUID.randomUUID().toString(), true);
+        lastReversalReference = UUID.randomUUID().toString();
+        return new ReverseResult(lastReversalReference);
     }
 
     public enum Behavior {
@@ -95,6 +100,7 @@ public class InMemoryPaymentProviderAdapter implements PaymentProviderPort {
         TIMEOUT_ON_AUTHORIZE,
         TIMEOUT_ON_CAPTURE,
         TIMEOUT_ON_REVERSE,
+        FAIL_ON_REVERSE,
         /** Backward-compatible alias for {@link #FAIL_ON_AUTHORIZE}. */
         FAIL
     }

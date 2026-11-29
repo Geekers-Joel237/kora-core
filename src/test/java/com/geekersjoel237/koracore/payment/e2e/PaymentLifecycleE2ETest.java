@@ -2,20 +2,14 @@ package com.geekersjoel237.koracore.payment.e2e;
 
 import com.geekersjoel237.koracore.shared.e2e.AbstractE2ETest;
 import com.geekersjoel237.koracore.shared.domain.vo.Id;
-import com.geekersjoel237.koracore.auth.config.SecurityProperties;
 import com.geekersjoel237.koracore.payment.adapters.in.rest.api.cashIn.CashInRequest;
 import com.geekersjoel237.koracore.payment.adapters.in.rest.api.cashOut.CashOutRequest;
 import com.geekersjoel237.koracore.payment.adapters.in.rest.api.shared.TransactionResponse;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.util.Date;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -29,9 +23,6 @@ class PaymentLifecycleE2ETest extends AbstractE2ETest {
     private static final BigDecimal AMOUNT   = new BigDecimal("10000");
     private static final String CURRENCY = "XAF";
     private static final String METHOD   = "ORANGE_MONEY";
-
-    @Autowired
-    private SecurityProperties securityProperties;
 
     @Test
     void should_return_completed_on_successful_cash_in() {
@@ -82,7 +73,7 @@ class PaymentLifecycleE2ETest extends AbstractE2ETest {
         // Build an ADMIN JWT directly using the same key the JwtAuthenticationFilter
         // uses — no DB interaction needed. The JWT carries role=ADMIN; Spring Security
         // blocks POST /payments/cash-in (which requires ROLE_CUSTOMER) and returns 403.
-        String adminToken = buildJwt(Id.generate().value(), "ADMIN");
+        String adminToken = accessTokenFor(Id.generate().value(), "ADMIN");
 
         ResponseEntity<String> resp = postWithToken(
                 "/payments/cash-in",
@@ -91,18 +82,5 @@ class PaymentLifecycleE2ETest extends AbstractE2ETest {
                 String.class);
 
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-    }
-
-    private String buildJwt(String subject, String role) {
-        var key = Keys.hmacShaKeyFor(
-                securityProperties.jwt().accessSecret().getBytes(StandardCharsets.UTF_8));
-        return Jwts.builder()
-                .subject(subject)
-                .claim("role", role)
-                .claim("typ", "access")
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + 900_000L))
-                .signWith(key)
-                .compact();
     }
 }

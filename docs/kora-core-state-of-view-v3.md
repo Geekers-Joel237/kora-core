@@ -398,7 +398,7 @@ wrong. Each change also has a dated note under its limit.
 | L-10 | **Closed** 2026-10-16 | Reproduced first, then fixed on this branch. See the note under L-10 |
 | L-11 | **Closed** 2026-10-17 | `kora_migration` owns the schema, the application connects as `kora_app`, DML only |
 | L-12 | **Closed** 2026-10-17 | A provider timeout leaves the transaction `UNKNOWN`, for reconciliation to resolve |
-| L-13 | Partly closed 2026-10-17 | Provider refusal mapped to 502. Still open: `ReverseResult.success` is ignored |
+| L-13 | **Closed** 2026-11-25 | A refusal is an exception only, and the release records the provider's reversal reference (§9.2, R-3) |
 | L-14 | **Withdrawn** | Not a limit |
 | L-15 | Open | |
 
@@ -480,6 +480,7 @@ test, says so.
 | N-6 | **Closed** 2026-11-24 | Every error, security included, is a problem detail (§9.4) |
 | N-7 | **Closed** 2026-11-24 | Every problem carries a `type` and a stable `code`, catalogued in `docs/problems.md` (§9.4) |
 | N-8 | **Closed** 2026-11-24 for the correlation id; tracing open | Every command answers with its correlation id, in a header and in its problem; reads carry none by design, and nothing is traced yet (§9.4, §9.5) |
+| N-10 | **Closed** 2026-11-25 — new | A refused transition named its states by their Java object: `ReversedState@6335a939` reached the client, different on every run (§9.2, R-2) |
 | N-9 | **Closed** 2026-11-24 for the correlation id | Every line logged during a request or a command names its correlation id, observed in a captured log (§9.5) |
 
 Unchanged since §3.5: no measurement above 25 req/s; one Tomcat thread blocked per provider
@@ -508,13 +509,33 @@ named methods and a rollback happens by throwing.
   the request body (`ReverseRequest.java:7`), not from the authenticated token. Any admin can
   record a reversal in another's name, and the history row stores whatever `actorId` was sent.
   `actorRole` is carried to the command and recorded nowhere.
+
+  > **Closed — 2026-11-25.** `ReverseAction` takes the operator from the authenticated principal,
+  > the subject of the access token; `actorId` and `actorRole` left `ReverseRequest`, and
+  > `actorRole`, recorded nowhere, left the command too. `ReverseContractTest` sends a body that
+  > claims another actor and gets the token's; `ReverseE2ETest` reads the history row and finds
+  > the operator of the token.
 - **R-2 · High — no HTTP test.** No e2e test and no contract test call the endpoint; only the
   service is unit-tested. It is outside `api-contract/payments.openapi.json`, and `ReverseApi`
   declares 200, 401 and 403, while the endpoint can also answer 400, 404, 409, 422, 502 and 503.
+
+  > **Closed — 2026-11-25.** `ReverseContractTest` pins eleven responses of the endpoint, from
+  > 200 to 503, and `ReverseE2ETest` drives the journey over HTTP: a completed cash-in reversed
+  > by an operator returns the money, a second reversal is a 422, a customer a 403, an unknown
+  > transaction a 404. Every response is declared in `api-contract/admin.openapi.json`, a
+  > document of its own: the mobile client never consumes the operator surface. Pinning the
+  > 422 also exposed N-10.
 - **R-3 · L-13 — the provider's answer is ignored.** A `ReverseResult` with `success = false`
   still marks the transaction `REVERSED`, cancels the authorization record and releases the
   hold, while the provider keeps the funds. Its `reversalReference` is dropped, and the history
   row of the release records `providerRef = null` (line 162).
+
+  > **Closed — 2026-11-25.** A refusal is an exception and only an exception: `success` left
+  > `AuthorizationResult`, `CaptureResult` and `ReverseResult`, where no caller read it, so a
+  > returned result always means the provider did what was asked. A refused release raises
+  > `PaymentProviderException`: 502, and the payment stays `AUTHORIZED` with its authorization
+  > and its hold, now pinned by a test. The release's history row records the provider's
+  > reversal reference.
 - **R-4 · Medium — the correlation id comes from the body.** The `X-Correlation-Id` header the
   endpoint declares is ignored — the known gap of `CLAUDE.md` §9. Across every command, the
   anti-replay middleware records the id before the command runs: a reversal refused by the
@@ -540,6 +561,14 @@ named methods and a rollback happens by throwing.
 
 R-1 to R-6 and R-8 come from reading the code at `42090b1`; none was reproduced by an HTTP
 request, because no test drives the endpoint over HTTP (R-2).
+
+> **Endpoint closed — 2026-11-25.** After R-2, R-1 and R-3 were fixed, a refused release raised a
+> question the code cannot answer alone: what a reversal means before and after capture. An
+> authorization release (a void), a post-capture reversal and a post-settlement refund are three
+> operations under one name, and ADR-002 departs from the code on two of them. Until that is
+> refined, `ReverseAction` is commented out with its HTTP tests: the route does not exist and
+> is absent from `/v3/api-docs`. The use case, its unit tests, `api-contract/admin.openapi.json`
+> and `contracts/admin/` stay, ready for the reopening. R-5 to R-8 wait for it.
 
 ### 9.3 The OTP mail, inside the transaction
 

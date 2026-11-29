@@ -207,4 +207,12 @@ class TransactionStateTest {
         assertThrows(InvalidStateTransitionException.class,
                 () -> TransactionState.UNKNOWN.transitionTo(TransactionState.CAPTURED));
     }
+
+    @Test
+    void a_refused_transition_names_both_states_and_nothing_internal() {
+        InvalidStateTransitionException refused = assertThrows(InvalidStateTransitionException.class,
+                () -> TransactionState.REVERSED.transitionTo(TransactionState.COMPLETED));
+
+        assertEquals("Invalid state transition: REVERSED → COMPLETED", refused.getMessage());
+    }
 }

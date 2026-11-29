@@ -9,7 +9,7 @@ of its own — the two documents used to mean different things by "Step 2" (ADR-
 ## 1. Project overview
 
 Kora Core is a Spring Boot wallet backend for mobile-money operations: cash-in,
-cash-out, P2P transfer, balance, history, operator reversal. Money moves as
+cash-out, P2P transfer, balance, history; the operator reversal is closed. Money moves as
 immutable double-entry ledger entries on a transaction walking an 11-state
 lifecycle. Provider calls go to the provider of the payment method — Orange Money,
 MoMo, card — and each one is a configurable stub, not a real provider.
@@ -276,9 +276,12 @@ splits into `account`, `ledger`, `transaction`, `authorization`, `hold`.
   real `JwtTokenIssuer`. No database, no server, asserted. Each case is compared, status,
   content type and body, to a committed file under `src/test/resources/contracts/`; a
   difference writes a `*.received.json` beside it and fails. `PaymentOpenApiContractTest`
-  compares `/v3/api-docs` to `api-contract/payments.openapi.json` and asserts that the
-  responses it declares are exactly the ones the contracts observe. A boundary changes
-  only through a reviewed diff of those files.
+  compares `/v3/api-docs` to `api-contract/payments.openapi.json`, the customer journey the
+  mobile client consumes, and asserts that the responses it declares are exactly the ones its
+  contracts observe. `AdminOpenApiContractTest` does the same for
+  `api-contract/admin.openapi.json`, the operator surface the mobile client never sees; it is
+  commented out while the reversal endpoint is closed. A boundary changes only through a reviewed diff
+  of those files.
 - **E2E** — extends `AbstractE2ETest`: `@SpringBootTest(RANDOM_PORT)` over real HTTP
   with `RestTemplate`; isolation by `TRUNCATE` in `@BeforeEach`, not by rollback.
   `KoraCoreApplicationTests` starts its own container through `KoraPostgres` too.
@@ -340,10 +343,13 @@ Deliberate and tracked. Do not raise them on a PR.
 - Expired `refresh_tokens` rows are never purged.
 - Two concurrent exchanges of the same refresh token count as a replay and end the
   session. The mobile client sends one refresh at a time (`mobile/docs/06-architecture.md`).
-- The operator reversal, `POST /admin/payments/{txId}/reverse`, is outside the contract
-  level and outside `api-contract/payments.openapi.json`. Its full journey is revisited as
-  one piece later (`docs/technical-foundation.md` §14); the open findings are R-1 to R-8 of
-  the state of view v3, §9.2.
+- The operator reversal endpoint, `POST /admin/payments/{txId}/reverse`, is closed since 2026-11-25 until
+  the journey is refined: `ReverseAction` and its HTTP tests (`ReverseContractTest`,
+  `ReverseE2ETest`, `AdminOpenApiContractTest`) are commented out, so the route does not exist
+  and is absent from `/v3/api-docs`. `ReversePaymentService` and its unit tests stay, as do
+  `api-contract/admin.openapi.json` and `contracts/admin/`, ready for the reopening. Open:
+  what a reversal means before and after capture, a refused release, the remaining findings
+  of the state of view v3, §9.2.
 
 ## 10. Key files
 

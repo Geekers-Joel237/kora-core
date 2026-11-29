@@ -1,0 +1,12 @@
+{
+  "operation" : "POST /admin/payments/55555555-5555-5555-5555-555555555555/reverse",
+  "status" : 200,
+  "contentType" : "application/json",
+  "body" : {
+    "transactionId" : "55555555-5555-5555-5555-555555555555",
+    "transactionNumber" : "TRX-20261125-B4E02D3E",
+    "state" : "REVERSED",
+    "amount" : 5000,
+    "currency" : "XAF"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "operation" : "POST /admin/payments/55555555-5555-5555-5555-555555555555/reverse",
+  "status" : 422,
+  "contentType" : "application/problem+json",
+  "body" : {
+    "detail" : "Invalid state transition: REVERSED → REVERSED",
+    "instance" : "/admin/payments/55555555-5555-5555-5555-555555555555/reverse",
+    "status" : 422,
+    "title" : "Unprocessable Content",
+    "type" : "https://github.com/Geekers-Joel237/kora-core/blob/develop/docs/problems.md#invalid-state-transition",
+    "code" : "INVALID_STATE_TRANSITION",
+    "correlationId" : "33333333-3333-3333-3333-333333333333"
+  }
+}
