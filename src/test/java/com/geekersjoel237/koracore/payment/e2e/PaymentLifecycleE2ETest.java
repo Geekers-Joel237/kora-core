@@ -26,14 +26,17 @@ class PaymentLifecycleE2ETest extends AbstractE2ETest {
 
     @Test
     void should_return_completed_on_successful_cash_in() {
+        // given
         SetupData ctx = setupCustomerWithAccount(EMAIL, FULL_NAME, PREFIX, PHONE, PIN);
 
+        // when
         ResponseEntity<TransactionResponse> resp = postWithToken(
                 "/payments/cash-in",
                 new CashInRequest(PIN, AMOUNT, CURRENCY, METHOD),
                 ctx.tokens().accessToken(),
                 TransactionResponse.class);
 
+        // then
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
         TransactionResponse tx = resp.getBody();
         assertThat(tx).isNotNull();
@@ -44,43 +47,51 @@ class PaymentLifecycleE2ETest extends AbstractE2ETest {
 
     @Test
     void should_return_422_when_insufficient_funds() {
+        // given
         SetupData ctx = setupCustomerWithAccount(EMAIL, FULL_NAME, PREFIX, PHONE, PIN);
 
+        // when
         ResponseEntity<String> resp = postWithToken(
                 "/payments/cash-out",
                 new CashOutRequest(PIN, AMOUNT, CURRENCY, METHOD),
                 ctx.tokens().accessToken(),
                 String.class);
 
+        // then
         assertThat(resp.getStatusCode().value()).isEqualTo(422);
     }
 
     @Test
     void should_return_401_when_wrong_pin() {
+        // given
         SetupData ctx = setupCustomerWithAccount(EMAIL, FULL_NAME, PREFIX, PHONE, PIN);
 
+        // when
         ResponseEntity<String> resp = postWithToken(
                 "/payments/cash-in",
                 new CashInRequest("0000", AMOUNT, CURRENCY, METHOD),
                 ctx.tokens().accessToken(),
                 String.class);
 
+        // then
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
     void should_return_403_when_admin_token_used_on_payments_endpoint() {
-        // Build an ADMIN JWT directly using the same key the JwtAuthenticationFilter
-        // uses — no DB interaction needed. The JWT carries role=ADMIN; Spring Security
-        // blocks POST /payments/cash-in (which requires ROLE_CUSTOMER) and returns 403.
+        // given
         String adminToken = accessTokenFor(Id.generate().value(), "ADMIN");
 
+        // when
         ResponseEntity<String> resp = postWithToken(
                 "/payments/cash-in",
                 new CashInRequest("irrelevant", AMOUNT, CURRENCY, METHOD),
                 adminToken,
                 String.class);
 
-        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        // then
+        assertThat(resp.getStatusCode())
+                .describedAs("cash-in requires ROLE_CUSTOMER")
+                .isEqualTo(HttpStatus.FORBIDDEN);
     }
 }

@@ -45,10 +45,16 @@ class PaymentRefusalCodesTest {
 
     @ParameterizedTest
     @MethodSource("refusals")
-    void every_payment_refusal_names_its_code_and_the_catalog_documents_it(BusinessException refusal, String code)
+    void should_name_its_code_and_find_it_documented_for_every_payment_refusal(BusinessException refusal, String code)
             throws IOException {
-        assertThat(refusal.code()).isEqualTo(code);
-        assertThat(Files.readString(Path.of("docs", "problems.md")))
-                .contains("### " + code.toLowerCase(Locale.ROOT).replace('_', '-'));
+        // given
+        String catalog = Files.readString(Path.of("docs", "problems.md"));
+
+        // when
+        String named = refusal.code();
+
+        // then
+        assertThat(named).isEqualTo(code);
+        assertThat(catalog).contains("### " + code.toLowerCase(Locale.ROOT).replace('_', '-'));
     }
 }

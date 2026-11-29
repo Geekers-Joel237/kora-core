@@ -10,8 +10,9 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import java.sql.SQLException;
 import java.util.UUID;
 
-import static org.assertj.core.api.Assertions.assertThatNoException;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+
 
 class AppendOnlyLedgerDbTest extends AbstractRepositoryTest {
 
@@ -59,43 +60,86 @@ class AppendOnlyLedgerDbTest extends AbstractRepositoryTest {
     }
 
     @Test
-    void a_ledger_entry_cannot_be_updated() {
-        assertThatThrownBy(() -> jdbc.update("UPDATE ledger_entries SET amount = 1 WHERE id = ?", entry))
-                .hasStackTraceContaining("append-only");
+    void should_refuse_to_update_a_ledger_entry() {
+        // given
+        String sql = "UPDATE ledger_entries SET amount = 1 WHERE id = ?";
+
+        // when
+        Throwable thrown = catchThrowable(() -> jdbc.update(sql, entry));
+
+        // then
+        assertThat(thrown).hasStackTraceContaining("append-only");
     }
 
     @Test
-    void a_ledger_entry_cannot_be_soft_deleted() {
-        assertThatThrownBy(() -> jdbc.update("UPDATE ledger_entries SET deleted = true, deleted_at = now() WHERE id = ?", entry))
-                .hasStackTraceContaining("append-only");
+    void should_refuse_to_soft_delete_a_ledger_entry() {
+        // given
+        String sql = "UPDATE ledger_entries SET deleted = true, deleted_at = now() WHERE id = ?";
+
+        // when
+        Throwable thrown = catchThrowable(() -> jdbc.update(sql, entry));
+
+        // then
+        assertThat(thrown).hasStackTraceContaining("append-only");
     }
 
     @Test
-    void a_ledger_entry_cannot_be_deleted() {
-        assertThatThrownBy(() -> jdbc.update("DELETE FROM ledger_entries WHERE id = ?", entry))
-                .hasStackTraceContaining("append-only");
+    void should_refuse_to_delete_a_ledger_entry() {
+        // given
+        String sql = "DELETE FROM ledger_entries WHERE id = ?";
+
+        // when
+        Throwable thrown = catchThrowable(() -> jdbc.update(sql, entry));
+
+        // then
+        assertThat(thrown).hasStackTraceContaining("append-only");
     }
 
     @Test
-    void a_state_historic_cannot_be_updated() {
-        assertThatThrownBy(() -> jdbc.update("UPDATE trx_state_historics SET new_state = 'COMPLETED' WHERE id = ?", historic))
-                .hasStackTraceContaining("append-only");
+    void should_refuse_to_update_a_state_historic() {
+        // given
+        String sql = "UPDATE trx_state_historics SET new_state = 'COMPLETED' WHERE id = ?";
+
+        // when
+        Throwable thrown = catchThrowable(() -> jdbc.update(sql, historic));
+
+        // then
+        assertThat(thrown).hasStackTraceContaining("append-only");
     }
 
     @Test
-    void a_state_historic_cannot_be_deleted() {
-        assertThatThrownBy(() -> jdbc.update("DELETE FROM trx_state_historics WHERE id = ?", historic))
-                .hasStackTraceContaining("append-only");
+    void should_refuse_to_delete_a_state_historic() {
+        // given
+        String sql = "DELETE FROM trx_state_historics WHERE id = ?";
+
+        // when
+        Throwable thrown = catchThrowable(() -> jdbc.update(sql, historic));
+
+        // then
+        assertThat(thrown).hasStackTraceContaining("append-only");
     }
 
     @Test
-    void a_ledger_entry_cannot_carry_a_negative_amount() {
-        assertThatThrownBy(() -> insertEntry(UUID.randomUUID().toString(), "-1"))
-                .hasStackTraceContaining("ck_ledger_entries_amount");
+    void should_refuse_a_negative_ledger_entry_amount() {
+        // given
+        String negative = "-1";
+
+        // when
+        Throwable thrown = catchThrowable(() -> insertEntry(UUID.randomUUID().toString(), negative));
+
+        // then
+        assertThat(thrown).hasStackTraceContaining("ck_ledger_entries_amount");
     }
 
     @Test
-    void a_ledger_entry_can_carry_a_zero_amount() {
-        assertThatNoException().isThrownBy(() -> insertEntry(UUID.randomUUID().toString(), "0"));
+    void should_accept_a_zero_ledger_entry_amount() {
+        // given
+        String zero = "0";
+
+        // when
+        Throwable thrown = catchThrowable(() -> insertEntry(UUID.randomUUID().toString(), zero));
+
+        // then
+        assertThat(thrown).isNull();
     }
 }

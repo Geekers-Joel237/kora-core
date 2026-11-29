@@ -38,16 +38,30 @@ class SharedRefusalCodesTest {
 
     @ParameterizedTest
     @MethodSource("refusals")
-    void every_kernel_refusal_names_its_code_and_the_catalog_documents_it(Supplier<String> refusal, String code)
+    void should_name_its_code_and_find_it_documented_for_every_kernel_refusal(Supplier<String> refusal, String code)
             throws IOException {
-        assertThat(refusal.get()).isEqualTo(code);
-        assertThat(catalog()).contains(anchorOf(code));
+        // given
+        String catalog = catalog();
+
+        // when
+        String named = refusal.get();
+
+        // then
+        assertThat(named).isEqualTo(code);
+        assertThat(catalog).contains(anchorOf(code));
     }
 
     @ParameterizedTest
     @MethodSource("frameworkCodes")
-    void the_catalog_documents_the_codes_the_web_edge_gives_to_framework_failures(String code) throws IOException {
-        assertThat(catalog()).contains(anchorOf(code));
+    void should_document_the_codes_the_web_edge_gives_to_framework_failures(String code) throws IOException {
+        // given
+        String anchor = anchorOf(code);
+
+        // when
+        String catalog = catalog();
+
+        // then
+        assertThat(catalog).contains(anchor);
     }
 
     private static String catalog() throws IOException {

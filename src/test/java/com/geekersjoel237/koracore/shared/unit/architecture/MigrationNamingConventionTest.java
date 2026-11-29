@@ -51,13 +51,18 @@ class MigrationNamingConventionTest {
     }
 
     @Test
-    void every_migration_file_follows_the_timestamp_convention() {
-        List<String> offenders = migrationFileNames().stream()
+    void should_name_every_migration_file_with_a_timestamp() {
+        // given
+        List<String> fileNames = migrationFileNames();
+
+        // when
+        List<String> offenders = fileNames.stream()
                 .flatMap(name -> violation(name)
                         .map(reason -> name + "  →  " + reason)
                         .stream())
                 .toList();
 
+        // then
         assertThat(offenders)
                 .withFailMessage("""
                         Migration files break the naming convention.
@@ -70,14 +75,18 @@ class MigrationNamingConventionTest {
                 .isEmpty();
     }
 
-    /**
-     * Without this, deleting every migration would make the scan above pass vacuously.
-     */
     @Test
-    void the_migration_directory_is_not_empty() {
-        assertThat(migrationFileNames())
+    void should_find_at_least_one_migration() {
+        // given
+        Path directory = MIGRATION_DIR;
+
+        // when
+        List<String> fileNames = migrationFileNames();
+
+        // then
+        assertThat(fileNames)
                 .withFailMessage("No migration found under %s — the convention test would pass vacuously.",
-                        MIGRATION_DIR.toAbsolutePath())
+                        directory.toAbsolutePath())
                 .isNotEmpty();
     }
 
@@ -88,8 +97,15 @@ class MigrationNamingConventionTest {
             "V202612312359__backfill_operations_currency.sql",
             "V202605270702__x.sql"
     })
-    void accepts_a_compliant_name(String fileName) {
-        assertThat(violation(fileName)).isEmpty();
+    void should_accept_a_compliant_name(String fileName) {
+        // given
+        String candidate = fileName;
+
+        // when
+        Optional<String> violation = violation(candidate);
+
+        // then
+        assertThat(violation).isEmpty();
     }
 
     @ParameterizedTest
@@ -111,8 +127,15 @@ class MigrationNamingConventionTest {
             "V202602300000__initial_schema.sql",       // 30 February
             "V202605272502__initial_schema.sql"        // hour 25
     })
-    void rejects_a_non_compliant_name(String fileName) {
-        assertThat(violation(fileName))
+    void should_reject_a_non_compliant_name(String fileName) {
+        // given
+        String candidate = fileName;
+
+        // when
+        Optional<String> violation = violation(candidate);
+
+        // then
+        assertThat(violation)
                 .withFailMessage("'%s' should have been rejected but passed the convention check.", fileName)
                 .isPresent();
     }

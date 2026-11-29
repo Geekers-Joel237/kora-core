@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import java.math.BigDecimal;
 
@@ -38,43 +39,70 @@ class BalanceContractTest {
     }
 
     @Test
-    void the_balance_answers_200_with_available_and_ledger_amounts() {
+    void should_answer_200_with_the_available_and_ledger_amounts() {
+        // given
         balance.answer(query -> new BalanceResult(
                 "77777777-7777-7777-7777-777777777777",
                 "ACC-20261119-D6A24F5A",
                 new Amount(new BigDecimal("15000"), "XAF"),
                 new Amount(new BigDecimal("10000"), "XAF")));
 
-        assertMatches("payment/balance/200-with-a-hold", get(mvc, "/payments/balance", tokens.customer()));
+        // when
+        MvcTestResult response = get(mvc, "/payments/balance", tokens.customer());
+
+        // then
+        assertMatches("payment/balance/200-with-a-hold", response);
     }
 
     @Test
-    void the_balance_asked_for_is_the_caller_s_own() {
+    void should_ask_for_the_balance_of_the_caller() {
+        // given
         balance.answer(query -> new BalanceResult(
                 "77777777-7777-7777-7777-777777777777",
                 "ACC-20261119-D6A24F5A",
                 new Amount(BigDecimal.ZERO, "XAF"),
                 new Amount(BigDecimal.ZERO, "XAF")));
 
+        // when
         get(mvc, "/payments/balance", tokens.customer());
 
+        // then
         assertThat(balance.lastQuery().customerId()).isEqualTo(new Id(ContractTokens.CUSTOMER_ID));
     }
 
     @Test
-    void no_token_is_a_401_unauthenticated() {
-        assertMatches("payment/balance/401-no-token", get(mvc, "/payments/balance", null));
+    void should_answer_401_unauthenticated_without_a_token() {
+        // given
+        String contract = "payment/balance/401-no-token";
+
+        // when
+        MvcTestResult response = get(mvc, "/payments/balance", null);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void an_operator_cannot_read_a_customer_balance() {
-        assertMatches("payment/balance/403-admin-token", get(mvc, "/payments/balance", tokens.admin()));
+    void should_answer_403_to_an_operator_reading_a_customer_balance() {
+        // given
+        String contract = "payment/balance/403-admin-token";
+
+        // when
+        MvcTestResult response = get(mvc, "/payments/balance", tokens.admin());
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void a_wallet_that_does_not_exist_is_a_404() {
+    void should_answer_404_when_the_wallet_does_not_exist() {
+        // given
         balance.fail(new AccountNotFoundException("Account not found for customer"));
 
-        assertMatches("payment/balance/404-account-not-found", get(mvc, "/payments/balance", tokens.customer()));
+        // when
+        MvcTestResult response = get(mvc, "/payments/balance", tokens.customer());
+
+        // then
+        assertMatches("payment/balance/404-account-not-found", response);
     }
 }

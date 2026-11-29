@@ -40,14 +40,28 @@ class PaymentOpenApiContractTest {
     private MockMvcTester mvc;
 
     @Test
-    void the_published_specification_is_the_committed_one() {
-        approve(PUBLISHED, specification());
+    void should_publish_the_committed_specification() {
+        // given
+        var committed = PUBLISHED;
+
+        // when
+        JsonNode published = specification();
+
+        // then
+        approve(committed, published);
     }
 
     @Test
-    void every_response_the_contracts_observe_is_declared_and_nothing_else() {
+    void should_declare_every_response_the_contracts_observe_and_nothing_else() {
+        // given
         JsonNode specification = specification();
-        assertThat(declared(specification)).isEqualTo(observed(PAYMENT_CONTRACTS, specification));
+
+        // when
+        var declared = declared(specification);
+        var observed = observed(PAYMENT_CONTRACTS, specification);
+
+        // then
+        assertThat(declared).isEqualTo(observed);
     }
 
     private JsonNode specification() {

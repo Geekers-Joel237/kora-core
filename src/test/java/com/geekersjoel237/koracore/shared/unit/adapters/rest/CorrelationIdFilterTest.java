@@ -28,13 +28,16 @@ class CorrelationIdFilterTest {
     }
 
     @Test
-    void a_command_keeps_the_correlation_id_it_was_sent_and_answers_with_it() throws Exception {
+    void should_keep_the_correlation_id_a_command_was_sent_and_answer_with_it() throws Exception {
+        // given
         var request = new MockHttpServletRequest("POST", "/payments/cash-in");
         request.addHeader(CorrelationId.HEADER, " corr-001 ");
         request.addHeader("Authorization", "Bearer token");
 
+        // when
         filter.doFilter(request, response, chain);
 
+        // then
         assertThat(response.getHeader(CorrelationId.HEADER)).isEqualTo("corr-001");
         assertThat(passedOn().getHeader(CorrelationId.HEADER)).isEqualTo("corr-001");
         assertThat(Collections.list(passedOn().getHeaders(CorrelationId.HEADER))).containsExactly("corr-001");
@@ -44,42 +47,56 @@ class CorrelationIdFilterTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "   "})
-    void a_command_sent_with_a_blank_one_is_given_a_new_one(String blank) throws Exception {
+    void should_give_a_new_one_to_a_command_sent_with_a_blank_one(String blank) throws Exception {
+        // given
         var request = new MockHttpServletRequest("POST", "/payments/cash-in");
         request.addHeader(CorrelationId.HEADER, blank);
 
+        // when
         filter.doFilter(request, response, chain);
 
+        // then
         String given = response.getHeader(CorrelationId.HEADER);
         assertThat(given).isNotBlank();
         assertThat(passedOn().getHeader(CorrelationId.HEADER)).isEqualTo(given);
     }
 
     @Test
-    void a_command_sent_without_one_is_given_one() throws Exception {
-        filter.doFilter(new MockHttpServletRequest("POST", "/payments/transfer"), response, chain);
+    void should_give_one_to_a_command_sent_without_one() throws Exception {
+        // given
+        var request = new MockHttpServletRequest("POST", "/payments/transfer");
 
+        // when
+        filter.doFilter(request, response, chain);
+
+        // then
         assertThat(response.getHeader(CorrelationId.HEADER)).isNotBlank();
     }
 
     @Test
-    void a_read_sent_without_one_is_left_without_one() throws Exception {
+    void should_leave_a_read_sent_without_one_without_one() throws Exception {
+        // given
         var request = new MockHttpServletRequest("GET", "/payments/balance");
 
+        // when
         filter.doFilter(request, response, chain);
 
+        // then
         assertThat(response.getHeader(CorrelationId.HEADER)).isNull();
         assertThat(passedOn()).isSameAs(request);
     }
 
     @Test
-    void every_line_logged_during_the_request_can_name_its_correlation_id_and_no_later_one_does() throws Exception {
+    void should_name_the_correlation_id_on_every_line_logged_during_the_request_and_on_no_later_one() throws Exception {
+        // given
         var request = new MockHttpServletRequest("POST", "/payments/cash-in");
         request.addHeader(CorrelationId.HEADER, "corr-002");
         List<String> seenDuringTheRequest = new ArrayList<>();
 
+        // when
         filter.doFilter(request, response, (req, res) -> seenDuringTheRequest.add(MDC.get(CorrelationId.MDC_KEY)));
 
+        // then
         assertThat(seenDuringTheRequest).containsExactly("corr-002");
         assertThat(MDC.get(CorrelationId.MDC_KEY)).isNull();
     }

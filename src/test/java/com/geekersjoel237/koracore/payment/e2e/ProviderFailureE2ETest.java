@@ -29,16 +29,19 @@ class ProviderFailureE2ETest {
     class WhenProviderRefusesAuthorization extends AbstractE2ETest {
 
         @Test
-        void cash_in_returns_authorization_failed_state() {
+        void should_answer_authorization_failed_to_a_cash_in_the_provider_refuses() {
+            // given
             SetupData ctx = setupCustomerWithAccount(
                     "fail-auth-ci@example.com", "FailAuthCI", "+225", "07000009001", "1234");
 
+            // when
             ResponseEntity<TransactionResponse> response = postWithToken(
                     "/payments/cash-in",
                     new CashInRequest("1234", new BigDecimal("5000"), "XAF", "ORANGE_MONEY"),
                     ctx.tokens().accessToken(),
                     TransactionResponse.class);
 
+            // then
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             TransactionResponse tx = response.getBody();
             assertThat(tx).isNotNull();
@@ -46,22 +49,24 @@ class ProviderFailureE2ETest {
         }
 
         @Test
-        void cash_out_returns_authorization_failed_state() {
+        void should_answer_authorization_failed_to_a_cash_out_the_provider_refuses() {
+            // given
             SetupData ctx = setupCustomerWithAccount(
                     "fail-auth-co@example.com", "FailAuthCO", "+225", "07000009002", "1234");
-
             // Credit balance first via direct account manipulation (provider is broken, can't cash-in)
             var account = accountRepository.findByCustomerId(ctx.customerId()).orElseThrow();
             account.credit(com.geekersjoel237.koracore.shared.domain.vo.Amount.of(
                     new BigDecimal("10000"), "XAF"));
             accountRepository.save(account);
 
+            // when
             ResponseEntity<TransactionResponse> response = postWithToken(
                     "/payments/cash-out",
                     new CashOutRequest("1234", new BigDecimal("3000"), "XAF", "ORANGE_MONEY"),
                     ctx.tokens().accessToken(),
                     TransactionResponse.class);
 
+            // then
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             TransactionResponse tx = response.getBody();
             assertThat(tx).isNotNull();
@@ -83,16 +88,19 @@ class ProviderFailureE2ETest {
     class WhenProviderFailsOnCapture extends AbstractE2ETest {
 
         @Test
-        void cash_in_returns_capture_failed_state() {
+        void should_answer_capture_failed_to_a_cash_in_whose_capture_fails() {
+            // given
             SetupData ctx = setupCustomerWithAccount(
                     "fail-cap-ci@example.com", "FailCapCI", "+225", "07000009003", "1234");
 
+            // when
             ResponseEntity<TransactionResponse> response = postWithToken(
                     "/payments/cash-in",
                     new CashInRequest("1234", new BigDecimal("5000"), "XAF", "ORANGE_MONEY"),
                     ctx.tokens().accessToken(),
                     TransactionResponse.class);
 
+            // then
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             TransactionResponse tx = response.getBody();
             assertThat(tx).isNotNull();
@@ -100,7 +108,8 @@ class ProviderFailureE2ETest {
         }
 
         @Test
-        void cash_out_releases_its_funds_on_capture_failure() {
+        void should_release_the_funds_of_a_cash_out_whose_capture_fails() {
+            // given
             SetupData ctx = setupCustomerWithAccount(
                     "fail-cap-co@example.com", "FailCapCO", "+225", "07000009005", "1234");
             var account = accountRepository.findByCustomerId(ctx.customerId()).orElseThrow();
@@ -108,12 +117,14 @@ class ProviderFailureE2ETest {
                     new BigDecimal("10000"), "XAF"));
             accountRepository.save(account);
 
+            // when
             ResponseEntity<TransactionResponse> response = postWithToken(
                     "/payments/cash-out",
                     new CashOutRequest("1234", new BigDecimal("3000"), "XAF", "ORANGE_MONEY"),
                     ctx.tokens().accessToken(),
                     TransactionResponse.class);
 
+            // then
             assertThat(response.getBody()).isNotNull();
             assertThat(response.getBody().state()).isEqualTo("CAPTURE_FAILED");
             var after = accountRepository.findByCustomerId(ctx.customerId()).orElseThrow();
@@ -122,14 +133,17 @@ class ProviderFailureE2ETest {
         }
 
         @Test
-        void cash_in_does_not_credit_balance_on_capture_failure() {
+        void should_not_credit_the_balance_of_a_cash_in_whose_capture_fails() {
+            // given
             SetupData ctx = setupCustomerWithAccount(
                     "fail-cap-bal@example.com", "FailCapBal", "+225", "07000009004", "1234");
 
+            // when
             postWithToken("/payments/cash-in",
                     new CashInRequest("1234", new BigDecimal("5000"), "XAF", "ORANGE_MONEY"),
                     ctx.tokens().accessToken(), TransactionResponse.class);
 
+            // then
             var account = accountRepository.findByCustomerId(ctx.customerId()).orElseThrow();
             assertThat(account.snapshot().balance().solde().value())
                     .isEqualByComparingTo(BigDecimal.ZERO);
@@ -147,23 +161,27 @@ class ProviderFailureE2ETest {
     class WhenProviderTimesOut extends AbstractE2ETest {
 
         @Test
-        void cash_in_returns_unknown_state() {
+        void should_answer_unknown_to_a_cash_in_the_provider_does_not_answer() {
+            // given
             SetupData ctx = setupCustomerWithAccount(
                     "timeout-ci@example.com", "TimeoutCI", "+225", "07000009006", "1234");
 
+            // when
             ResponseEntity<TransactionResponse> response = postWithToken(
                     "/payments/cash-in",
                     new CashInRequest("1234", new BigDecimal("5000"), "XAF", "ORANGE_MONEY"),
                     ctx.tokens().accessToken(),
                     TransactionResponse.class);
 
+            // then
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(response.getBody()).isNotNull();
             assertThat(response.getBody().state()).isEqualTo("UNKNOWN");
         }
 
         @Test
-        void cash_out_returns_unknown_state_and_keeps_its_funds_held() {
+        void should_answer_unknown_and_keep_the_funds_held_for_a_cash_out_the_provider_does_not_answer() {
+            // given
             SetupData ctx = setupCustomerWithAccount(
                     "timeout-co@example.com", "TimeoutCO", "+225", "07000009007", "1234");
             var account = accountRepository.findByCustomerId(ctx.customerId()).orElseThrow();
@@ -171,12 +189,14 @@ class ProviderFailureE2ETest {
                     new BigDecimal("10000"), "XAF"));
             accountRepository.save(account);
 
+            // when
             ResponseEntity<TransactionResponse> response = postWithToken(
                     "/payments/cash-out",
                     new CashOutRequest("1234", new BigDecimal("3000"), "XAF", "ORANGE_MONEY"),
                     ctx.tokens().accessToken(),
                     TransactionResponse.class);
 
+            // then
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(response.getBody()).isNotNull();
             assertThat(response.getBody().state()).isEqualTo("UNKNOWN");

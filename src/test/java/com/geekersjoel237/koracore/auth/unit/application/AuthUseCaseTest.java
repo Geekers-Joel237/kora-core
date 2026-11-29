@@ -50,7 +50,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class AuthUseCaseTest {
 
@@ -115,22 +115,32 @@ class AuthUseCaseTest {
     class Registration {
 
         @Test
-        void a_registration_opens_a_customer_with_an_empty_wallet_and_mails_a_code() {
-            registerJoel();
+        void should_open_a_customer_with_an_empty_wallet_and_mail_a_code() {
+            // given
+            RegisterCommand joel = registration("Joel Geekers", EMAIL);
 
+            // when
+            register.execute(joel);
+
+            // then
             var customer = customers.findByEmail(EMAIL).orElseThrow();
-            assertThat(accounts.findByCustomerId(customer.snapshot().customerId())).isPresent();
-            assertThat(accounts.findByCustomerId(customer.snapshot().customerId()).orElseThrow()
-                    .snapshot().balance().solde().value()).isZero();
+            var wallet = accounts.findByCustomerId(customer.snapshot().customerId());
+            assertThat(wallet).isPresent();
+            assertThat(wallet.orElseThrow().snapshot().balance().solde().value()).isZero();
             assertThat(mail.sent()).hasSize(1);
             assertThat(codeMailedTo(EMAIL).value()).hasSize(6);
         }
 
         @Test
-        void an_email_registers_once() {
+        void should_register_an_email_once() {
+            // given
             registerJoel();
 
-            assertThatThrownBy(() -> register.execute(registration("Someone Else", EMAIL)))
+            // when
+            Throwable thrown = catchThrowable(() -> register.execute(registration("Someone Else", EMAIL)));
+
+            // then
+            assertThat(thrown)
                     .isInstanceOf(DuplicateEmailException.class)
                     .hasMessageContaining(EMAIL);
             assertThat(mail.sent()).hasSize(1);
@@ -139,8 +149,15 @@ class AuthUseCaseTest {
         @ParameterizedTest
         @NullAndEmptySource
         @ValueSource(strings = "   ")
-        void a_registration_needs_a_name(String fullName) {
-            assertThatThrownBy(() -> register.execute(registration(fullName, EMAIL)))
+        void should_need_a_name_to_register(String fullName) {
+            // given
+            RegisterCommand nameless = registration(fullName, EMAIL);
+
+            // when
+            Throwable thrown = catchThrowable(() -> register.execute(nameless));
+
+            // then
+            assertThat(thrown)
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("fullName");
             assertThat(mail.sent()).isEmpty();
@@ -149,19 +166,31 @@ class AuthUseCaseTest {
         @ParameterizedTest
         @NullAndEmptySource
         @ValueSource(strings = {"not-an-email", "joel@", "@koracore.com"})
-        void a_registration_needs_a_valid_email(String email) {
-            assertThatThrownBy(() -> register.execute(registration("Joel Geekers", email)))
+        void should_need_a_valid_email_to_register(String email) {
+            // given
+            RegisterCommand invalid = registration("Joel Geekers", email);
+
+            // when
+            Throwable thrown = catchThrowable(() -> register.execute(invalid));
+
+            // then
+            assertThat(thrown)
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("email");
             assertThat(mail.sent()).isEmpty();
         }
 
         @Test
-        void a_registration_whose_code_cannot_be_mailed_fails_after_retrying() {
+        void should_fail_a_registration_whose_code_cannot_be_mailed_after_retrying() {
+            // given
             var outage = new FailingMailPort();
             var registerDuringOutage = registerSendingTo(otpChallengeSendingTo(outage));
 
-            assertThatThrownBy(() -> registerDuringOutage.execute(registration("Joel Geekers", EMAIL)))
+            // when
+            Throwable thrown = catchThrowable(() -> registerDuringOutage.execute(registration("Joel Geekers", EMAIL)));
+
+            // then
+            assertThat(thrown)
                     .isInstanceOf(MailDeliveryException.class)
                     .hasCauseInstanceOf(MailProviderException.class);
             assertThat(outage.attempts()).isGreaterThan(1);
@@ -172,53 +201,77 @@ class AuthUseCaseTest {
     class CodeVerification {
 
         @Test
-        void the_registration_code_opens_a_session_for_the_new_customer() {
+        void should_open_a_session_for_the_new_customer_with_the_registration_code() {
+            // given
             registerJoel();
+            OtpCode code = codeMailedTo(EMAIL);
 
-            Tokens tokens = verifyOtp.execute(new VerifyOtpCommand(Id.generate(), EMAIL, codeMailedTo(EMAIL)));
+            // when
+            Tokens tokens = verifyOtp.execute(new VerifyOtpCommand(Id.generate(), EMAIL, code));
 
+            // then
             var customerId = customers.findByEmail(EMAIL).orElseThrow().snapshot().customerId();
             assertThat(tokenIssuer.holderOf(tokens.refreshToken().token())).isEqualTo(customerId);
         }
 
         @Test
-        void a_wrong_code_opens_no_session() {
+        void should_open_no_session_with_a_wrong_code() {
+            // given
             registerJoel();
             OtpCode wrong = aCodeThatIsNot(codeMailedTo(EMAIL));
 
-            assertThatThrownBy(() -> verifyOtp.execute(new VerifyOtpCommand(Id.generate(), EMAIL, wrong)))
-                    .isInstanceOf(InvalidOtpException.class);
+            // when
+            Throwable thrown = catchThrowable(() -> verifyOtp.execute(new VerifyOtpCommand(Id.generate(), EMAIL, wrong)));
+
+            // then
+            assertThat(thrown).isInstanceOf(InvalidOtpException.class);
         }
 
         @Test
-        void a_code_mailed_to_an_address_without_a_customer_opens_no_session() {
+        void should_open_no_session_with_a_code_mailed_to_an_address_without_a_customer() {
+            // given
             String stranger = "stranger@koracore.com";
             otpChallenge.issue(stranger, OtpPurpose.LOGIN);
+            OtpCode code = codeMailedTo(stranger);
 
-            assertThatThrownBy(() -> verifyOtp.execute(
-                    new VerifyOtpCommand(Id.generate(), stranger, codeMailedTo(stranger))))
+            // when
+            Throwable thrown = catchThrowable(() -> verifyOtp.execute(new VerifyOtpCommand(Id.generate(), stranger, code)));
+
+            // then
+            assertThat(thrown)
                     .isInstanceOf(CustomerNotFoundException.class)
                     .hasMessageContaining(stranger);
         }
 
         @Test
-        void issued_tokens_never_print_their_value() {
+        void should_never_print_the_value_of_issued_tokens() {
+            // given
             registerJoel();
             Tokens tokens = verifyOtp.execute(new VerifyOtpCommand(Id.generate(), EMAIL, codeMailedTo(EMAIL)));
 
-            assertThat(tokens.toString())
+            // when
+            String printedTokens = tokens.toString();
+            String printedLogout = new LogoutCommand(Id.generate(), tokens.refreshToken().token()).toString();
+
+            // then
+            assertThat(printedTokens)
                     .doesNotContain(tokens.accessToken().token().value())
                     .doesNotContain(tokens.refreshToken().token().value());
-            assertThat(new LogoutCommand(Id.generate(), tokens.refreshToken().token()).toString())
-                    .doesNotContain(tokens.refreshToken().token().value());
+            assertThat(printedLogout).doesNotContain(tokens.refreshToken().token().value());
         }
 
         @ParameterizedTest
         @NullAndEmptySource
         @ValueSource(strings = "   ")
-        void a_session_is_never_named_by_a_blank_refresh_token(String value) {
-            assertThatThrownBy(() -> new LogoutCommand(Id.generate(), RefreshToken.of(value)))
-                    .isInstanceOf(IllegalArgumentException.class);
+        void should_never_name_a_session_by_a_blank_refresh_token(String value) {
+            // given
+            String blank = value;
+
+            // when
+            Throwable thrown = catchThrowable(() -> new LogoutCommand(Id.generate(), RefreshToken.of(blank)));
+
+            // then
+            assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
         }
     }
 
@@ -232,26 +285,41 @@ class AuthUseCaseTest {
         }
 
         @Test
-        void the_right_pin_mails_a_login_code_that_opens_a_session() {
+        void should_mail_a_login_code_that_opens_a_session_for_the_right_pin() {
+            // given
             login.execute(new LoginCommand(Id.generate(), EMAIL, PIN));
+            OtpCode code = codeMailedTo(EMAIL);
 
-            Tokens tokens = verifyOtp.execute(new VerifyOtpCommand(Id.generate(), EMAIL, codeMailedTo(EMAIL)));
+            // when
+            Tokens tokens = verifyOtp.execute(new VerifyOtpCommand(Id.generate(), EMAIL, code));
 
+            // then
             assertThat(tokens.accessToken().token().value()).isNotBlank();
         }
 
         @Test
-        void a_wrong_pin_mails_nothing() {
-            assertThatThrownBy(() -> login.execute(new LoginCommand(Id.generate(), EMAIL, Pin.of("654321"))))
-                    .isInstanceOf(PinValidationException.class);
+        void should_mail_nothing_for_a_wrong_pin() {
+            // given
+            Pin wrong = Pin.of("654321");
+
+            // when
+            Throwable thrown = catchThrowable(() -> login.execute(new LoginCommand(Id.generate(), EMAIL, wrong)));
+
+            // then
+            assertThat(thrown).isInstanceOf(PinValidationException.class);
             assertThat(mail.sent()).isEmpty();
         }
 
         @Test
-        void an_unknown_email_mails_nothing() {
-            assertThatThrownBy(() -> login.execute(
-                    new LoginCommand(Id.generate(), "ghost@koracore.com", PIN)))
-                    .isInstanceOf(CustomerNotFoundException.class);
+        void should_mail_nothing_for_an_unknown_email() {
+            // given
+            String ghost = "ghost@koracore.com";
+
+            // when
+            Throwable thrown = catchThrowable(() -> login.execute(new LoginCommand(Id.generate(), ghost, PIN)));
+
+            // then
+            assertThat(thrown).isInstanceOf(CustomerNotFoundException.class);
             assertThat(mail.sent()).isEmpty();
         }
     }

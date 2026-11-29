@@ -61,11 +61,13 @@ class FinancialInvariantsDbTest extends AbstractRepositoryTest {
     private record SetupResult(Id customerId, Id customerAccountId) {}
 
     @Test
-    void double_entry_is_maintained_after_cash_in() {
+    void should_maintain_double_entry_after_cash_in() {
+        // given
         SetupResult ctx = setup("inv1@example.com", "07000000101");
         cashInCommandHandler.execute(new CashInCommand(Id.generate(), ctx.customerId(), Pin.of("1234"), CASH_IN_AMOUNT, PaymentMethod.ORANGE_MONEY));
         em.flush();
 
+        // when
         Number imbalance = (Number) em.createNativeQuery("""
                 SELECT SUM(CASE WHEN type = 'CREDIT' THEN amount ELSE 0 END)
                      - SUM(CASE WHEN type = 'DEBIT'  THEN amount ELSE 0 END)
@@ -74,17 +76,20 @@ class FinancialInvariantsDbTest extends AbstractRepositoryTest {
                 """)
                 .getSingleResult();
 
+        // then
         assertThat(new BigDecimal(imbalance.toString()))
                 .isEqualByComparingTo(BigDecimal.ZERO);
     }
 
     @Test
-    void each_cash_in_transaction_has_exactly_two_operations() {
+    void should_give_each_cash_in_transaction_exactly_two_operations() {
+        // given
         SetupResult ctx = setup("inv2@example.com", "07000000102");
         var result = cashInCommandHandler.execute(
                 new CashInCommand(Id.generate(), ctx.customerId(), Pin.of("1234"), CASH_IN_AMOUNT, PaymentMethod.ORANGE_MONEY));
         em.flush();
 
+        // when
         String txId = result.transactionId();
         Number opCount = (Number) em.createNativeQuery("""
                 SELECT COUNT(*) FROM ledger_entries
@@ -93,15 +98,18 @@ class FinancialInvariantsDbTest extends AbstractRepositoryTest {
                 .setParameter("txId", txId)
                 .getSingleResult();
 
+        // then
         assertThat(opCount.longValue()).isEqualTo(2L);
     }
 
     @Test
-    void no_orphan_operations_exist_in_database() {
+    void should_leave_no_orphan_operation_in_the_database() {
+        // given
         SetupResult ctx = setup("inv3@example.com", "07000000103");
         cashInCommandHandler.execute(new CashInCommand(Id.generate(), ctx.customerId(), Pin.of("1234"), CASH_IN_AMOUNT, PaymentMethod.ORANGE_MONEY));
         em.flush();
 
+        // when
         Number orphanCount = (Number) em.createNativeQuery("""
                 SELECT COUNT(*) FROM ledger_entries o
                 WHERE o.deleted_at IS NULL
@@ -111,11 +119,13 @@ class FinancialInvariantsDbTest extends AbstractRepositoryTest {
                 """)
                 .getSingleResult();
 
+        // then
         assertThat(orphanCount.longValue()).isZero();
     }
 
     @Test
-    void double_entry_is_maintained_per_transaction_after_cash_in_and_cash_out() {
+    void should_maintain_double_entry_per_transaction_after_cash_in_and_cash_out() {
+        // given
         SetupResult ctx = setup("inv4@example.com", "07000000104");
         cashInCommandHandler.execute(
                 new CashInCommand(Id.generate(), ctx.customerId(), Pin.of("1234"), CASH_IN_AMOUNT, PaymentMethod.ORANGE_MONEY));
@@ -123,6 +133,7 @@ class FinancialInvariantsDbTest extends AbstractRepositoryTest {
                 new CashOutCommand(Id.generate(), ctx.customerId(), Pin.of("1234"), CASH_OUT_AMOUNT, PaymentMethod.ORANGE_MONEY));
         em.flush();
 
+        // when
         Number violations = (Number) em.createNativeQuery("""
                 SELECT COUNT(*) FROM (
                     SELECT transaction_id
@@ -135,20 +146,22 @@ class FinancialInvariantsDbTest extends AbstractRepositoryTest {
                 """)
                 .getSingleResult();
 
+        // then
         assertThat(violations.longValue()).isZero();
     }
 
     @Test
-    void customer_account_balance_equals_net_cash_flow_from_operations() {
+    void should_match_the_customer_balance_to_the_net_cash_flow_of_its_operations() {
+        // given
         SetupResult ctx = setup("inv5@example.com", "07000000105");
         cashInCommandHandler.execute(
                 new CashInCommand(Id.generate(), ctx.customerId(), Pin.of("1234"), CASH_IN_AMOUNT, PaymentMethod.ORANGE_MONEY));
         cashOutCommandHandler.execute(
                 new CashOutCommand(Id.generate(), ctx.customerId(), Pin.of("1234"), CASH_OUT_AMOUNT, PaymentMethod.ORANGE_MONEY));
         em.flush();
-
         String accountId = ctx.customerAccountId().value();
 
+        // when
         BigDecimal storedBalance = new BigDecimal(
                 em.createNativeQuery(
                         "SELECT balance_amount FROM accounts WHERE id = :id AND deleted_at IS NULL")
@@ -164,6 +177,7 @@ class FinancialInvariantsDbTest extends AbstractRepositoryTest {
                         .setParameter("accountId", accountId)
                         .getSingleResult().toString());
 
+        // then
         assertThat(storedBalance).isEqualByComparingTo(netFlow);
     }
 }

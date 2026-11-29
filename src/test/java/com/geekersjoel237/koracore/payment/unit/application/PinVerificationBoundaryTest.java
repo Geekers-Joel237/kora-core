@@ -24,7 +24,7 @@ import java.math.BigDecimal;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 /**
  * BCrypt costs ~200 ms, so the PIN is verified outside every transaction (ADR-004): a wrong
@@ -35,7 +35,8 @@ class PinVerificationBoundaryTest {
     private static final Id CUSTOMER = new Id("customer-1");
 
     @Test
-    void a_rejected_pin_stops_the_use_case_before_any_transaction_opens() {
+    void should_stop_the_use_case_before_any_transaction_opens_when_the_pin_is_rejected() {
+        // given
         var boundary = new CountingBoundary();
         var provider = new InMemoryPaymentProviderAdapter(InMemoryPaymentProviderAdapter.Behavior.SUCCESS);
         PinVerifier rejecting = (customerId, pin) -> {
@@ -50,11 +51,14 @@ class PinVerificationBoundaryTest {
                 provider, new InMemoryLedgerRepository(Ledger.create(Id.generate())),
                 new InMemoryAuthorizationRecordRepository());
 
-        assertThatThrownBy(() -> cashIn.execute(new CashInCommand(Id.generate(), 
-                CUSTOMER, Pin.of("0000"),
-                Amount.of(BigDecimal.valueOf(5000), "XAF"), PaymentMethod.ORANGE_MONEY)))
-                .isInstanceOf(PinValidationException.class);
+        var command = new CashInCommand(Id.generate(), CUSTOMER, Pin.of("0000"),
+                Amount.of(BigDecimal.valueOf(5000), "XAF"), PaymentMethod.ORANGE_MONEY);
 
+        // when
+        Throwable thrown = catchThrowable(() -> cashIn.execute(command));
+
+        // then
+        assertThat(thrown).isInstanceOf(PinValidationException.class);
         assertThat(boundary.executions())
                 .describedAs("BCrypt must never run while a database connection is held")
                 .isZero();

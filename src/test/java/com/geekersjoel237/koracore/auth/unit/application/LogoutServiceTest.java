@@ -15,8 +15,8 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
 
-import static org.assertj.core.api.Assertions.assertThatNoException;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class LogoutServiceTest {
 
@@ -38,23 +38,38 @@ class LogoutServiceTest {
 
     @Test
     void should_end_the_session_of_the_refresh_token() {
-        service.execute(logoutWith(tokens.refreshToken().token().value()));
+        // given
+        LogoutCommand logout = logoutWith(tokens.refreshToken().token().value());
 
-        assertThatThrownBy(() -> tokenIssuer.holderOf(tokens.refreshToken().token()))
+        // when
+        service.execute(logout);
+
+        // then
+        assertThat(catchThrowable(() -> tokenIssuer.holderOf(tokens.refreshToken().token())))
                 .isInstanceOf(InvalidTokenException.class);
     }
 
     @Test
     void should_accept_logging_out_twice() {
+        // given
         service.execute(logoutWith(tokens.refreshToken().token().value()));
 
-        assertThatNoException().isThrownBy(
-                () -> service.execute(logoutWith(tokens.refreshToken().token().value())));
+        // when
+        Throwable thrown = catchThrowable(() -> service.execute(logoutWith(tokens.refreshToken().token().value())));
+
+        // then
+        assertThat(thrown).isNull();
     }
 
     @Test
     void should_refuse_an_access_token() {
-        assertThatThrownBy(() -> service.execute(logoutWith(tokens.accessToken().token().value())))
-                .isInstanceOf(InvalidTokenException.class);
+        // given
+        LogoutCommand logout = logoutWith(tokens.accessToken().token().value());
+
+        // when
+        Throwable thrown = catchThrowable(() -> service.execute(logout));
+
+        // then
+        assertThat(thrown).isInstanceOf(InvalidTokenException.class);
     }
 }

@@ -5,8 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatNoException;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class ApplicationDatabaseRoleTest extends AbstractRepositoryTest {
 
@@ -14,58 +13,106 @@ class ApplicationDatabaseRoleTest extends AbstractRepositoryTest {
     private JdbcTemplate jdbc;
 
     @Test
-    void the_application_does_not_connect_as_a_superuser() {
-        Boolean superuser = jdbc.queryForObject(
-                "SELECT rolsuper FROM pg_roles WHERE rolname = current_user", Boolean.class);
+    void should_not_connect_the_application_as_a_superuser() {
+        // given
+        String query = "SELECT rolsuper FROM pg_roles WHERE rolname = current_user";
 
+        // when
+        Boolean superuser = jdbc.queryForObject(query, Boolean.class);
+
+        // then
         assertThat(superuser).describedAs("connected as %s",
                 jdbc.queryForObject("SELECT current_user", String.class)).isFalse();
     }
 
     @Test
-    void the_application_cannot_create_a_table() {
-        assertThatThrownBy(() -> jdbc.execute("CREATE TABLE l11_probe (id INT)"))
-                .hasStackTraceContaining("permission denied");
+    void should_not_let_the_application_create_a_table() {
+        // given
+        String sql = "CREATE TABLE l11_probe (id INT)";
+
+        // when
+        Throwable thrown = catchThrowable(() -> jdbc.execute(sql));
+
+        // then
+        assertThat(thrown).hasStackTraceContaining("permission denied");
     }
 
     @Test
-    void the_application_cannot_drop_a_table() {
-        assertThatThrownBy(() -> jdbc.execute("DROP TABLE refresh_tokens"))
-                .hasStackTraceContaining("must be owner");
+    void should_not_let_the_application_drop_a_table() {
+        // given
+        String sql = "DROP TABLE refresh_tokens";
+
+        // when
+        Throwable thrown = catchThrowable(() -> jdbc.execute(sql));
+
+        // then
+        assertThat(thrown).hasStackTraceContaining("must be owner");
     }
 
     @Test
-    void the_application_cannot_alter_a_table() {
-        assertThatThrownBy(() -> jdbc.execute("ALTER TABLE accounts ADD COLUMN l11_probe INT"))
-                .hasStackTraceContaining("must be owner");
+    void should_not_let_the_application_alter_a_table() {
+        // given
+        String sql = "ALTER TABLE accounts ADD COLUMN l11_probe INT";
+
+        // when
+        Throwable thrown = catchThrowable(() -> jdbc.execute(sql));
+
+        // then
+        assertThat(thrown).hasStackTraceContaining("must be owner");
     }
 
     @Test
-    void the_application_cannot_truncate_a_table() {
-        assertThatThrownBy(() -> jdbc.execute("TRUNCATE ledger_entries"))
-                .hasStackTraceContaining("permission denied");
+    void should_not_let_the_application_truncate_a_table() {
+        // given
+        String sql = "TRUNCATE ledger_entries";
+
+        // when
+        Throwable thrown = catchThrowable(() -> jdbc.execute(sql));
+
+        // then
+        assertThat(thrown).hasStackTraceContaining("permission denied");
     }
 
     @Test
-    void the_application_cannot_disable_the_append_only_trigger() {
-        assertThatThrownBy(() -> jdbc.execute(
-                "ALTER TABLE ledger_entries DISABLE TRIGGER ledger_entries_append_only"))
-                .hasStackTraceContaining("must be owner");
+    void should_not_let_the_application_disable_the_append_only_trigger() {
+        // given
+        String sql = "ALTER TABLE ledger_entries DISABLE TRIGGER ledger_entries_append_only";
+
+        // when
+        Throwable thrown = catchThrowable(() -> jdbc.execute(sql));
+
+        // then
+        assertThat(thrown).hasStackTraceContaining("must be owner");
     }
 
     @Test
-    void the_application_has_no_right_to_update_or_delete_ledger_rows() {
-        assertThatThrownBy(() -> jdbc.update("UPDATE ledger_entries SET amount = amount WHERE false"))
-                .hasStackTraceContaining("permission denied");
-        assertThatThrownBy(() -> jdbc.update("DELETE FROM trx_state_historics WHERE false"))
-                .hasStackTraceContaining("permission denied");
+    void should_give_the_application_no_right_to_update_or_delete_ledger_rows() {
+        // given
+        String update = "UPDATE ledger_entries SET amount = amount WHERE false";
+        String delete = "DELETE FROM trx_state_historics WHERE false";
+
+        // when
+        Throwable updating = catchThrowable(() -> jdbc.update(update));
+        Throwable deleting = catchThrowable(() -> jdbc.update(delete));
+
+        // then
+        assertThat(updating).hasStackTraceContaining("permission denied");
+        assertThat(deleting).hasStackTraceContaining("permission denied");
     }
 
     @Test
-    void the_application_can_still_read_and_write_its_data() {
-        assertThatNoException().isThrownBy(() -> {
-            jdbc.queryForObject("SELECT COUNT(*) FROM accounts", Long.class);
-            jdbc.update("UPDATE accounts SET balance_amount = balance_amount WHERE false");
+    void should_still_let_the_application_read_and_write_its_data() {
+        // given
+        String read = "SELECT COUNT(*) FROM accounts";
+        String write = "UPDATE accounts SET balance_amount = balance_amount WHERE false";
+
+        // when
+        Throwable thrown = catchThrowable(() -> {
+            jdbc.queryForObject(read, Long.class);
+            jdbc.update(write);
         });
+
+        // then
+        assertThat(thrown).isNull();
     }
 }

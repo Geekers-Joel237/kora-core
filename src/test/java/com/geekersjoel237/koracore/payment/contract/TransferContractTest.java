@@ -51,18 +51,26 @@ class TransferContractTest {
     }
 
     @Test
-    void a_completed_transfer_answers_200_with_the_transaction() {
+    void should_answer_200_with_the_transaction_of_a_completed_transfer() {
+        // given
         bus.answer(TransferCommand.class, command -> result());
 
-        assertMatches("payment/transfer/200-completed", transfer(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = transfer(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/transfer/200-completed", response);
     }
 
     @Test
-    void the_request_reaches_the_use_case_with_the_recipient_s_phone_number() {
+    void should_reach_the_use_case_with_the_recipient_s_phone_number() {
+        // given
         bus.answer(TransferCommand.class, command -> result());
 
+        // when
         transfer(tokens.customer(), VALID);
 
+        // then
         TransferCommand command = bus.lastDispatched(TransferCommand.class);
         assertThat(command.customerId()).isEqualTo(new Id(ContractTokens.CUSTOMER_ID));
         assertThat(command.correlationId()).isEqualTo(new Id(CORRELATION_ID));
@@ -71,71 +79,129 @@ class TransferContractTest {
     }
 
     @Test
-    void a_recipient_number_with_letters_is_a_400_naming_the_field() {
-        assertMatches("payment/transfer/400-recipient-number-invalid", transfer(tokens.customer(), """
+    void should_answer_400_naming_the_field_for_a_recipient_number_with_letters() {
+        // given
+        String contract = "payment/transfer/400-recipient-number-invalid";
+
+        // when
+        MvcTestResult response = transfer(tokens.customer(), """
                 {"rawPin": "1234", "amount": 5000, "currency": "XAF",
                  "toPhonePrefix": "+237", "toPhoneNumber": "69000000A"}
-                """));
+                """);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void a_recipient_prefix_without_plus_is_a_400_naming_the_field() {
-        assertMatches("payment/transfer/400-recipient-prefix-invalid", transfer(tokens.customer(), """
+    void should_answer_400_naming_the_field_for_a_recipient_prefix_without_plus() {
+        // given
+        String contract = "payment/transfer/400-recipient-prefix-invalid";
+
+        // when
+        MvcTestResult response = transfer(tokens.customer(), """
                 {"rawPin": "1234", "amount": 5000, "currency": "XAF",
                  "toPhonePrefix": "237", "toPhoneNumber": "690000001"}
-                """));
+                """);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void no_token_is_a_401_unauthenticated() {
-        assertMatches("payment/transfer/401-no-token", transfer(null, VALID));
+    void should_answer_401_unauthenticated_without_a_token() {
+        // given
+        String contract = "payment/transfer/401-no-token";
+
+        // when
+        MvcTestResult response = transfer(null, VALID);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void a_wrong_pin_is_a_401_invalid_pin() {
+    void should_answer_401_invalid_pin_for_a_wrong_pin() {
+        // given
         bus.fail(TransferCommand.class, new PinValidationException("Invalid PIN"));
 
-        assertMatches("payment/transfer/401-wrong-pin", transfer(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = transfer(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/transfer/401-wrong-pin", response);
     }
 
     @Test
-    void an_operator_cannot_transfer_from_a_customer_wallet() {
-        assertMatches("payment/transfer/403-admin-token", transfer(tokens.admin(), VALID));
+    void should_answer_403_to_an_operator_transferring_from_a_customer_wallet() {
+        // given
+        String contract = "payment/transfer/403-admin-token";
+
+        // when
+        MvcTestResult response = transfer(tokens.admin(), VALID);
+
+        // then
+        assertMatches(contract, response);
     }
 
     @Test
-    void an_unknown_recipient_is_a_404_not_a_422() {
+    void should_answer_404_not_422_for_an_unknown_recipient() {
+        // given
         bus.fail(TransferCommand.class, new AccountNotFoundException("No wallet for +237690000001"));
 
-        assertMatches("payment/transfer/404-recipient-not-found", transfer(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = transfer(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/transfer/404-recipient-not-found", response);
     }
 
     @Test
-    void a_replayed_command_is_a_409() {
+    void should_answer_409_to_a_replayed_command() {
+        // given
         bus.fail(TransferCommand.class, new CommandReplayedException(new Id(CORRELATION_ID)));
 
-        assertMatches("payment/transfer/409-replayed", transfer(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = transfer(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/transfer/409-replayed", response);
     }
 
     @Test
-    void insufficient_funds_is_a_422() {
+    void should_answer_422_for_insufficient_funds() {
+        // given
         bus.fail(TransferCommand.class, new InsufficientFundsException("Insufficient funds"));
 
-        assertMatches("payment/transfer/422-insufficient-funds", transfer(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = transfer(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/transfer/422-insufficient-funds", response);
     }
 
     @Test
-    void a_transfer_to_oneself_is_a_422() {
+    void should_answer_422_to_a_transfer_to_oneself() {
+        // given
         bus.fail(TransferCommand.class, new SelfTransferException("Cannot transfer to your own wallet"));
 
-        assertMatches("payment/transfer/422-self-transfer", transfer(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = transfer(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/transfer/422-self-transfer", response);
     }
 
     @Test
-    void exhausted_retries_are_a_503() {
+    void should_answer_503_when_the_retries_are_exhausted() {
+        // given
         bus.fail(TransferCommand.class, new RetryExhaustedException("Retries exhausted", new RuntimeException()));
 
-        assertMatches("payment/transfer/503-retries-exhausted", transfer(tokens.customer(), VALID));
+        // when
+        MvcTestResult response = transfer(tokens.customer(), VALID);
+
+        // then
+        assertMatches("payment/transfer/503-retries-exhausted", response);
     }
 
     private MvcTestResult transfer(String token, String body) {

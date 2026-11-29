@@ -18,33 +18,60 @@ class SecurityPropertiesTest {
     private static final String ACCESS = "test-access-key-must-be-at-least-32-chars!!";
     private static final String REFRESH = "test-refresh-key-must-be-at-least-32-chars!";
 
-    private static Set<ConstraintViolation<SecurityProperties.Jwt>> violationsOf(String access,
-                                                                                   String refresh) {
-        return VALIDATOR.validate(new SecurityProperties.Jwt(access, refresh, 15, 7));
+    private static SecurityProperties.Jwt jwt(String access, String refresh) {
+        return new SecurityProperties.Jwt(access, refresh, 15, 7);
     }
 
     @Test
-    void accepts_two_distinct_keys() {
-        assertThat(violationsOf(ACCESS, REFRESH)).isEmpty();
+    void should_accept_two_distinct_keys() {
+        // given
+        SecurityProperties.Jwt jwt = jwt(ACCESS, REFRESH);
+
+        // when
+        Set<ConstraintViolation<SecurityProperties.Jwt>> violations = VALIDATOR.validate(jwt);
+
+        // then
+        assertThat(violations).isEmpty();
     }
 
     @Test
-    void refuses_the_same_key_for_both_uses() {
-        assertThat(violationsOf(ACCESS, ACCESS))
+    void should_refuse_the_same_key_for_both_uses() {
+        // given
+        SecurityProperties.Jwt jwt = jwt(ACCESS, ACCESS);
+
+        // when
+        Set<ConstraintViolation<SecurityProperties.Jwt>> violations = VALIDATOR.validate(jwt);
+
+        // then
+        assertThat(violations)
                 .extracting(ConstraintViolation::getMessage)
                 .containsExactly("access-secret and refresh-secret must differ");
     }
 
     @Test
-    void refuses_a_short_refresh_key() {
-        assertThat(violationsOf(ACCESS, "too-short"))
+    void should_refuse_a_short_refresh_key() {
+        // given
+        SecurityProperties.Jwt jwt = jwt(ACCESS, "too-short");
+
+        // when
+        Set<ConstraintViolation<SecurityProperties.Jwt>> violations = VALIDATOR.validate(jwt);
+
+        // then
+        assertThat(violations)
                 .extracting(v -> v.getPropertyPath().toString())
                 .containsExactly("refreshSecret");
     }
 
     @Test
-    void refuses_a_missing_access_key() {
-        assertThat(violationsOf(null, REFRESH))
+    void should_refuse_a_missing_access_key() {
+        // given
+        SecurityProperties.Jwt jwt = jwt(null, REFRESH);
+
+        // when
+        Set<ConstraintViolation<SecurityProperties.Jwt>> violations = VALIDATOR.validate(jwt);
+
+        // then
+        assertThat(violations)
                 .extracting(v -> v.getPropertyPath().toString())
                 .containsExactly("accessSecret");
     }

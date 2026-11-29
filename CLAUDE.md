@@ -25,7 +25,7 @@ MoMo, card — and each one is a configurable stub, not a real provider.
 ```
 
 Coverage floors live in `config/coverage-floors.properties`, a ratchet: the build fails below
-one and prints the new value above it (`gradle/coverage.gradle`, `docs/development/testing.md` §3).
+one and prints the new value above it (`gradle/coverage.gradle`, `docs/development/testing.md` §4).
 
 Tests ignore compose and start their own Testcontainers. `compose.yaml` does not
 exist. Load tests: `perf/*.js`, run via `perf/*-run.sh`.
@@ -259,6 +259,13 @@ src/test/java/com/geekersjoel237/koracore/
 Within a level, files are grouped by type, then by concern — `payment/unit/domain/`
 splits into `account`, `ledger`, `transaction`, `authorization`, `hold`.
 
+Every test, at every level, is named `should_<expected behaviour>` and its body is split by
+exactly three markers, in this order: `// given`, `// when`, `// then`. A refusal is caught in
+the `when` with `catchThrowable` and asserted in the `then`; `assertThatThrownBy` is not used.
+These markers are the only comments a test carries: what a comment would explain goes in a
+`describedAs` on the assertion it justifies. The convention is applied by review, not by a
+build rule; `docs/development/testing.md` §2 shows the shape.
+
 - **Unit** — plain JUnit 5, no Spring context. Ports faked by the in-memory out
   adapters in `<module>/unit/doubles/`. No `@SpringBootTest`, no container, asserted.
 - **Integration** — extends `AbstractRepositoryTest`: `@SpringBootTest` +
@@ -357,7 +364,7 @@ Deliberate and tracked. Do not raise them on a PR.
 - `docs/README.md` — the map of every document
 - `docs/engineering-standards.md` — principles, definition of done, testing strategy, DDD/SOLID rules, project conventions
 - `CONTRIBUTING.md` — the contribution workflow: Git Flow, Conventional Commits, gates, pull request checklist
-- `docs/development/` — `local-setup.md` (environment, Compose, profiles, configuration assignment), `testing.md` (levels, coverage gate, API contract), `database.md` (migration naming, enum constraints, roles), `troubleshooting.md`; configuration assignment and migration naming are both test-enforced
+- `docs/development/` — `local-setup.md` (environment, Compose, profiles, configuration assignment), `testing.md` (levels, how a test is written, coverage gate, API contract), `database.md` (migration naming, enum constraints, roles), `troubleshooting.md`; configuration assignment and migration naming are both test-enforced
 - `SECURITY.md` — vulnerability reporting, through GitHub private reporting
 - `docs/problems.md` — the catalog of error codes: one entry per `code()`, each the target of a problem's `type`
 - `docs/kora-core-state-of-view-v3.md` — review at `d28a6be`: what holds, what does

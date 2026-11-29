@@ -14,7 +14,8 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class TransactionTest {
 
@@ -28,271 +29,419 @@ class TransactionTest {
         );
     }
 
+    private Transaction settled() {
+        Transaction tx = createTestTransaction();
+        tx.authorize();
+        tx.capture();
+        tx.pendSettlement();
+        tx.settle();
+        return tx;
+    }
+
     private LedgerEntry testOperation() {
         return LedgerEntry.create(Id.generate(), LedgerEntryType.DEBIT, AMT, new Id("acc-001"));
     }
 
+    private static Throwable creating(Id transactionId, Id from, Id to, Amount amount) {
+        return catchThrowable(() -> Transaction.create(transactionId, from, to,
+                TransactionType.CASH_IN, PaymentMethod.MOBILE_MONEY, amount));
+    }
+
     @Test
     void should_create_transaction_with_initialized_state() {
-        assertEquals(TransactionState.INITIALIZED, createTestTransaction().snapshot().state());
+        // given
+        Amount amount = AMT;
+
+        // when
+        Transaction tx = Transaction.create(Id.generate(), new Id("from-001"), new Id("to-001"),
+                TransactionType.CASH_IN, PaymentMethod.MOBILE_MONEY, amount);
+
+        // then
+        assertThat(tx.snapshot().state()).isEqualTo(TransactionState.INITIALIZED);
     }
 
     @Test
     void should_create_transaction_with_empty_operations() {
-        assertTrue(createTestTransaction().entries().isEmpty());
+        // given
+        Amount amount = AMT;
+
+        // when
+        Transaction tx = Transaction.create(Id.generate(), new Id("from-001"), new Id("to-001"),
+                TransactionType.CASH_IN, PaymentMethod.MOBILE_MONEY, amount);
+
+        // then
+        assertThat(tx.entries()).isEmpty();
     }
 
     @Test
     void should_record_initial_historic_state_on_creation() {
-        Transaction tx = createTestTransaction();
-        assertEquals(1, tx.snapshot().history().size());
-        assertEquals(TransactionState.INITIALIZED, tx.snapshot().history().getFirst().newState());
+        // given
+        Amount amount = AMT;
+
+        // when
+        Transaction tx = Transaction.create(Id.generate(), new Id("from-001"), new Id("to-001"),
+                TransactionType.CASH_IN, PaymentMethod.MOBILE_MONEY, amount);
+
+        // then
+        assertThat(tx.snapshot().history()).hasSize(1);
+        assertThat(tx.snapshot().history().getFirst().newState()).isEqualTo(TransactionState.INITIALIZED);
     }
 
     @Test
     void should_store_from_and_to_ids_correctly() {
-        Transaction tx = Transaction.create(
-                Id.generate(),
-                new Id("from-001"), new Id("to-001"),
+        // given
+        Id from = new Id("from-001");
+        Id to = new Id("to-001");
+
+        // when
+        Transaction tx = Transaction.create(Id.generate(), from, to,
                 TransactionType.CASH_IN, PaymentMethod.MOBILE_MONEY, AMT);
-        assertEquals(new Id("from-001"), tx.snapshot().fromAccountId());
-        assertEquals(new Id("to-001"), tx.snapshot().toAccountId());
+
+        // then
+        assertThat(tx.snapshot().fromAccountId()).isEqualTo(from);
+        assertThat(tx.snapshot().toAccountId()).isEqualTo(to);
     }
 
     @Test
     void should_throw_self_transfer_exception_when_from_and_to_are_identical() {
+        // given
         Id sameId = Id.generate();
-        assertThrows(SelfTransferException.class, () ->
-                Transaction.create(Id.generate(), sameId, sameId,
-                        TransactionType.P2P_TRANSFER, PaymentMethod.MOBILE_MONEY, AMT));
+
+        // when
+        Throwable thrown = catchThrowable(() -> Transaction.create(Id.generate(), sameId, sameId,
+                TransactionType.P2P_TRANSFER, PaymentMethod.MOBILE_MONEY, AMT));
+
+        // then
+        assertThat(thrown).isInstanceOf(SelfTransferException.class);
     }
 
     @Test
     void should_return_unmodifiable_operations_list() {
+        // given
         Transaction tx = createTestTransaction();
-        assertThrows(UnsupportedOperationException.class,
-                () -> tx.entries().add(testOperation()));
+
+        // when
+        Throwable thrown = catchThrowable(() -> tx.entries().add(testOperation()));
+
+        // then
+        assertThat(thrown).isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test
     void should_add_two_operations_on_record_double_entry() {
+        // given
         Transaction tx = createTestTransaction();
+
+        // when
         tx.recordDoubleEntry(AMT, new Id("debit-acc"), new Id("credit-acc"));
-        assertEquals(2, tx.entries().size());
+
+        // then
+        assertThat(tx.entries()).hasSize(2);
     }
 
     @Test
     void should_have_one_debit_and_one_credit_after_record_double_entry() {
+        // given
         Transaction tx = createTestTransaction();
+
+        // when
         tx.recordDoubleEntry(AMT, new Id("debit-acc"), new Id("credit-acc"));
 
-        long debits  = tx.entries().stream()
-                .filter(op -> op.snapshot().type() == LedgerEntryType.DEBIT).count();
-        long credits = tx.entries().stream()
-                .filter(op -> op.snapshot().type() == LedgerEntryType.CREDIT).count();
-
-        assertEquals(1, debits);
-        assertEquals(1, credits);
+        // then
+        assertThat(tx.entries())
+                .extracting(entry -> entry.snapshot().type())
+                .containsExactlyInAnyOrder(LedgerEntryType.DEBIT, LedgerEntryType.CREDIT);
     }
 
     @Test
     void should_not_throw_when_double_entry_is_balanced() {
+        // given
         Transaction tx = createTestTransaction();
-        assertDoesNotThrow(() ->
-                tx.recordDoubleEntry(AMT, new Id("from"), new Id("to")));
+
+        // when
+        Throwable thrown = catchThrowable(() -> tx.recordDoubleEntry(AMT, new Id("from"), new Id("to")));
+
+        // then
+        assertThat(thrown).isNull();
     }
 
     @Test
     void should_refuse_to_write_on_top_of_an_unbalanced_ledger() {
+        // given
         Transaction original = createTestTransaction();
         Transaction corrupted = Transaction.createFromSnapshot(
                 original.snapshot(), java.util.List.of(testOperation()), original.history());
 
-        IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> corrupted.recordDoubleEntry(AMT, new Id("from"), new Id("to")));
-        assertTrue(refused.getMessage().contains("Double-entry invariant violated"));
+        // when
+        Throwable refused = catchThrowable(() -> corrupted.recordDoubleEntry(AMT, new Id("from"), new Id("to")));
+
+        // then
+        assertThat(refused)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Double-entry invariant violated");
     }
 
     @Test
     void should_transition_to_authorized_from_initialized() {
+        // given
         Transaction tx = createTestTransaction();
-        assertDoesNotThrow(tx::authorize);
-        assertEquals(TransactionState.AUTHORIZED, tx.snapshot().state());
+
+        // when
+        tx.authorize();
+
+        // then
+        assertThat(tx.snapshot().state()).isEqualTo(TransactionState.AUTHORIZED);
     }
 
     @Test
     void should_transition_to_completed_through_full_lifecycle() {
-        Transaction tx = createTestTransaction();
-        tx.authorize();
-        tx.capture();
-        tx.pendSettlement();
-        tx.settle();
-        assertDoesNotThrow(tx::markCompleted);
-        assertEquals(TransactionState.COMPLETED, tx.snapshot().state());
+        // given
+        Transaction tx = settled();
+
+        // when
+        tx.markCompleted();
+
+        // then
+        assertThat(tx.snapshot().state()).isEqualTo(TransactionState.COMPLETED);
     }
 
     @Test
     void should_transition_to_failed_from_authorized() {
+        // given
         Transaction tx = createTestTransaction();
         tx.authorize();
-        assertDoesNotThrow(tx::markFailed);
-        assertEquals(TransactionState.FAILED, tx.snapshot().state());
+
+        // when
+        tx.markFailed();
+
+        // then
+        assertThat(tx.snapshot().state()).isEqualTo(TransactionState.FAILED);
     }
 
     @Test
     void should_mark_an_authorized_transaction_unknown_and_record_the_transition() {
+        // given
         Transaction tx = createTestTransaction();
         tx.authorize();
-        assertDoesNotThrow(tx::markUnknown);
-        assertEquals(TransactionState.UNKNOWN, tx.snapshot().state());
-        assertEquals(TransactionState.UNKNOWN.name(), tx.history().getLast().snapshot().newState());
+
+        // when
+        tx.markUnknown();
+
+        // then
+        assertThat(tx.snapshot().state()).isEqualTo(TransactionState.UNKNOWN);
+        assertThat(tx.history().getLast().snapshot().newState()).isEqualTo(TransactionState.UNKNOWN.name());
     }
 
     @Test
     void should_record_historic_state_on_each_transition() {
-        Transaction tx = createTestTransaction();
-        tx.authorize();
-        tx.capture();
-        tx.pendSettlement();
-        tx.settle();
+        // given
+        Transaction tx = settled();
+
+        // when
         tx.markCompleted();
-        assertFalse(tx.snapshot().history().isEmpty());
-        assertEquals(TransactionState.COMPLETED, tx.snapshot().history().getLast().newState());
+
+        // then
+        assertThat(tx.snapshot().history()).isNotEmpty();
+        assertThat(tx.snapshot().history().getLast().newState()).isEqualTo(TransactionState.COMPLETED);
     }
 
     @Test
     void should_throw_when_transition_is_invalid() {
+        // given
         Transaction tx = createTestTransaction();
-        assertThrows(InvalidStateTransitionException.class,
-                tx::markCompleted);
+
+        // when
+        Throwable thrown = catchThrowable(tx::markCompleted);
+
+        // then
+        assertThat(thrown).isInstanceOf(InvalidStateTransitionException.class);
     }
 
     @Test
     void should_throw_when_transitioning_from_terminal_state() {
-        Transaction tx = createTestTransaction();
-        tx.authorize();
-        tx.capture();
-        tx.pendSettlement();
-        tx.settle();
+        // given
+        Transaction tx = settled();
         tx.markCompleted();
-        assertThrows(InvalidStateTransitionException.class,
-                tx::markFailed);
+
+        // when
+        Throwable thrown = catchThrowable(tx::markFailed);
+
+        // then
+        assertThat(thrown).isInstanceOf(InvalidStateTransitionException.class);
     }
 
     @Test
     void should_transition_to_authorization_failed_from_authorized() {
+        // given
         Transaction tx = createTestTransaction();
         tx.authorize();
-        assertDoesNotThrow(tx::failAuthorization);
-        assertEquals(TransactionState.AUTHORIZATION_FAILED, tx.snapshot().state());
-        assertTrue(tx.snapshot().state().isTerminal());
+
+        // when
+        tx.failAuthorization();
+
+        // then
+        assertThat(tx.snapshot().state()).isEqualTo(TransactionState.AUTHORIZATION_FAILED);
+        assertThat(tx.snapshot().state().isTerminal()).isTrue();
     }
 
     @Test
     void should_transition_to_capture_failed_from_captured() {
+        // given
         Transaction tx = createTestTransaction();
         tx.authorize();
         tx.capture();
-        assertDoesNotThrow(tx::failCapture);
-        assertEquals(TransactionState.CAPTURE_FAILED, tx.snapshot().state());
-        assertTrue(tx.snapshot().state().isTerminal());
+
+        // when
+        tx.failCapture();
+
+        // then
+        assertThat(tx.snapshot().state()).isEqualTo(TransactionState.CAPTURE_FAILED);
+        assertThat(tx.snapshot().state().isTerminal()).isTrue();
     }
 
     @Test
     void should_transition_to_settlement_failed_from_settlement_pending() {
+        // given
         Transaction tx = createTestTransaction();
         tx.authorize();
         tx.capture();
         tx.pendSettlement();
-        assertDoesNotThrow(tx::failSettlement);
-        assertEquals(TransactionState.SETTLEMENT_FAILED, tx.snapshot().state());
-        assertTrue(tx.snapshot().state().isTerminal());
+
+        // when
+        tx.failSettlement();
+
+        // then
+        assertThat(tx.snapshot().state()).isEqualTo(TransactionState.SETTLEMENT_FAILED);
+        assertThat(tx.snapshot().state().isTerminal()).isTrue();
     }
 
     @Test
     void should_transition_to_reversed_from_authorized() {
+        // given
         Transaction tx = createTestTransaction();
         tx.authorize();
-        assertDoesNotThrow(tx::reverse);
-        assertEquals(TransactionState.REVERSED, tx.snapshot().state());
-        assertTrue(tx.snapshot().state().isTerminal());
+
+        // when
+        tx.reverse();
+
+        // then
+        assertThat(tx.snapshot().state()).isEqualTo(TransactionState.REVERSED);
+        assertThat(tx.snapshot().state().isTerminal()).isTrue();
     }
 
     @Test
     void should_transition_to_reversed_from_captured() {
+        // given
         Transaction tx = createTestTransaction();
         tx.authorize();
         tx.capture();
-        assertDoesNotThrow(tx::reverse);
-        assertEquals(TransactionState.REVERSED, tx.snapshot().state());
+
+        // when
+        tx.reverse();
+
+        // then
+        assertThat(tx.snapshot().state()).isEqualTo(TransactionState.REVERSED);
     }
 
     @Test
     void should_transition_to_reversed_from_settled() {
-        Transaction tx = createTestTransaction();
-        tx.authorize();
-        tx.capture();
-        tx.pendSettlement();
-        tx.settle();
-        assertDoesNotThrow(tx::reverse);
-        assertEquals(TransactionState.REVERSED, tx.snapshot().state());
+        // given
+        Transaction tx = settled();
+
+        // when
+        tx.reverse();
+
+        // then
+        assertThat(tx.snapshot().state()).isEqualTo(TransactionState.REVERSED);
     }
 
     @Test
     void should_transition_to_reversed_from_completed() {
-        Transaction tx = createTestTransaction();
-        tx.authorize();
-        tx.capture();
-        tx.pendSettlement();
-        tx.settle();
+        // given
+        Transaction tx = settled();
         tx.markCompleted();
-        assertDoesNotThrow(tx::reverse);
-        assertEquals(TransactionState.REVERSED, tx.snapshot().state());
+
+        // when
+        tx.reverse();
+
+        // then
+        assertThat(tx.snapshot().state()).isEqualTo(TransactionState.REVERSED);
     }
 
     @Test
     void should_throw_when_reversing_already_reversed_transaction() {
+        // given
         Transaction tx = createTestTransaction();
         tx.authorize();
         tx.reverse();
-        assertThrows(InvalidStateTransitionException.class, tx::reverse);
+
+        // when
+        Throwable thrown = catchThrowable(tx::reverse);
+
+        // then
+        assertThat(thrown).isInstanceOf(InvalidStateTransitionException.class);
     }
 
     @Test
     void should_record_history_on_failure_transition() {
+        // given
         Transaction tx = createTestTransaction();
         tx.authorize();
+
+        // when
         tx.failAuthorization();
-        var history = tx.snapshot().history();
-        assertEquals("AUTHORIZED", history.getLast().snapshot().oldState());
-        assertEquals("AUTHORIZATION_FAILED", history.getLast().snapshot().newState());
+
+        // then
+        var last = tx.snapshot().history().getLast().snapshot();
+        assertThat(last.oldState()).isEqualTo("AUTHORIZED");
+        assertThat(last.newState()).isEqualTo("AUTHORIZATION_FAILED");
     }
 
     @Test
     void should_throw_when_transaction_id_is_null() {
-        assertThrows(IllegalArgumentException.class, () ->
-                Transaction.create(null, new Id("from"), new Id("to"),
-                        TransactionType.CASH_IN, PaymentMethod.MOBILE_MONEY, AMT));
+        // given
+        Id noId = null;
+
+        // when
+        Throwable thrown = creating(noId, new Id("from"), new Id("to"), AMT);
+
+        // then
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void should_throw_when_from_id_is_null() {
-        assertThrows(IllegalArgumentException.class, () ->
-                Transaction.create(Id.generate(), null, new Id("to"),
-                        TransactionType.CASH_IN, PaymentMethod.MOBILE_MONEY, AMT));
+        // given
+        Id noFrom = null;
+
+        // when
+        Throwable thrown = creating(Id.generate(), noFrom, new Id("to"), AMT);
+
+        // then
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void should_throw_when_to_id_is_null() {
-        assertThrows(IllegalArgumentException.class, () ->
-                Transaction.create(Id.generate(), new Id("from"), null,
-                        TransactionType.CASH_IN, PaymentMethod.MOBILE_MONEY, AMT));
+        // given
+        Id noTo = null;
+
+        // when
+        Throwable thrown = creating(Id.generate(), new Id("from"), noTo, AMT);
+
+        // then
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void should_throw_when_amount_is_null() {
-        assertThrows(IllegalArgumentException.class, () ->
-                Transaction.create(Id.generate(), new Id("from"), new Id("to"),
-                        TransactionType.CASH_IN, PaymentMethod.MOBILE_MONEY, null));
+        // given
+        Amount noAmount = null;
+
+        // when
+        Throwable thrown = creating(Id.generate(), new Id("from"), new Id("to"), noAmount);
+
+        // then
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
     }
 }

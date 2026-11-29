@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class FundsHoldTest {
 
@@ -23,9 +23,14 @@ class FundsHoldTest {
     }
 
     @Test
-    void a_new_hold_is_active_and_unresolved() {
-        FundsHold.Snapshot snapshot = placed().snapshot();
+    void should_be_active_and_unresolved_when_new() {
+        // given
+        Amount amount = AMOUNT;
 
+        // when
+        FundsHold.Snapshot snapshot = FundsHold.place(TX, WALLET, amount).snapshot();
+
+        // then
         assertThat(snapshot.status()).isEqualTo(HoldStatus.ACTIVE);
         assertThat(snapshot.transactionId()).isEqualTo(TX);
         assertThat(snapshot.accountId()).isEqualTo(WALLET);
@@ -34,54 +39,81 @@ class FundsHoldTest {
     }
 
     @Test
-    void a_hold_must_be_for_a_positive_amount() {
-        assertThatThrownBy(() -> FundsHold.place(TX, WALLET, Amount.of(BigDecimal.ZERO, "XAF")))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> FundsHold.place(TX, WALLET, null))
-                .isInstanceOf(IllegalArgumentException.class);
+    void should_hold_a_positive_amount_only() {
+        // given
+        Amount zero = Amount.of(BigDecimal.ZERO, "XAF");
+
+        // when
+        Throwable fromZero = catchThrowable(() -> FundsHold.place(TX, WALLET, zero));
+        Throwable fromNull = catchThrowable(() -> FundsHold.place(TX, WALLET, null));
+
+        // then
+        assertThat(fromZero).isInstanceOf(IllegalArgumentException.class);
+        assertThat(fromNull).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    void consuming_resolves_the_hold() {
+    void should_resolve_the_hold_when_consumed() {
+        // given
         FundsHold hold = placed();
 
+        // when
         hold.consume();
 
+        // then
         assertThat(hold.snapshot().status()).isEqualTo(HoldStatus.CONSUMED);
         assertThat(hold.snapshot().resolvedAt()).isNotNull();
     }
 
     @Test
-    void releasing_resolves_the_hold() {
+    void should_resolve_the_hold_when_released() {
+        // given
         FundsHold hold = placed();
 
+        // when
         hold.release();
 
+        // then
         assertThat(hold.snapshot().status()).isEqualTo(HoldStatus.RELEASED);
         assertThat(hold.snapshot().resolvedAt()).isNotNull();
     }
 
     @Test
-    void a_consumed_hold_cannot_be_released() {
+    void should_not_release_a_consumed_hold() {
+        // given
         FundsHold hold = placed();
         hold.consume();
 
-        assertThatThrownBy(hold::release).isInstanceOf(HoldNotActiveException.class);
+        // when
+        Throwable thrown = catchThrowable(hold::release);
+
+        // then
+        assertThat(thrown).isInstanceOf(HoldNotActiveException.class);
     }
 
     @Test
-    void a_released_hold_cannot_be_consumed() {
+    void should_not_consume_a_released_hold() {
+        // given
         FundsHold hold = placed();
         hold.release();
 
-        assertThatThrownBy(hold::consume).isInstanceOf(HoldNotActiveException.class);
+        // when
+        Throwable thrown = catchThrowable(hold::consume);
+
+        // then
+        assertThat(thrown).isInstanceOf(HoldNotActiveException.class);
     }
 
     @Test
-    void a_snapshot_round_trips() {
+    void should_round_trip_through_its_snapshot() {
+        // given
         FundsHold hold = placed();
         hold.consume();
 
-        assertThat(FundsHold.createFromSnapshot(hold.snapshot()).snapshot()).isEqualTo(hold.snapshot());
+        // when
+        FundsHold rebuilt = FundsHold.createFromSnapshot(hold.snapshot());
+
+        // then
+        assertThat(rebuilt.snapshot()).isEqualTo(hold.snapshot());
     }
 }

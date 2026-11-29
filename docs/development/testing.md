@@ -8,12 +8,13 @@ level is for, and why there is no mocking framework — is in
 ## Contents
 
 1. [The four levels](#1-the-four-levels)
-2. [Running the tests](#2-running-the-tests)
-3. [The coverage gate](#3-the-coverage-gate)
-4. [The API contract](#4-the-api-contract)
-5. [Structural tests](#5-structural-tests)
-6. [Test profiles](#6-test-profiles)
-7. [Load testing](#7-load-testing)
+2. [Writing a test](#2-writing-a-test)
+3. [Running the tests](#3-running-the-tests)
+4. [The coverage gate](#4-the-coverage-gate)
+5. [The API contract](#5-the-api-contract)
+6. [Structural tests](#6-structural-tests)
+7. [Test profiles](#7-test-profiles)
+8. [Load testing](#8-load-testing)
 
 ---
 
@@ -42,7 +43,48 @@ four levels. `auth` has no contract level yet, by decision.
 Every integration and e2e test connects as `kora_app`, the role production uses, through
 `KoraPostgres` — never as the superuser ([database.md](./database.md#database-roles)).
 
-## 2. Running the tests
+## 2. Writing a test
+
+Every test, at every level, has the same shape:
+
+- its name is `should_<expected behaviour>`, read as a sentence:
+  `should_answer_422_for_insufficient_funds`, `should_release_the_hold_of_a_cash_out_failed_at_capture`;
+- its body is split by exactly three markers, in this order: `// given` (the state and the
+  inputs), `// when` (the one action under test), `// then` (what must be true afterwards).
+
+```java
+@Test
+void should_refuse_a_hold_the_available_balance_cannot_cover() {
+    // given
+    Transaction tx = initiateCashOut();
+    accountA.reserve(xaf(150));
+
+    // when
+    Throwable thrown = catchThrowable(() -> ledger.hold(tx, accountA));
+
+    // then
+    assertThat(thrown).isInstanceOf(InsufficientFundsException.class);
+}
+```
+
+- **A refusal** is caught in the `when` with `catchThrowable` and asserted in the `then`;
+  `assertThatThrownBy`, `assertThrows` and `assertDoesNotThrow` are not used. A success that
+  must not throw asserts `assertThat(thrown).isNull()`.
+- **Inputs** are named in the `given`, even when there is nothing else to prepare
+  (`String unknown = "ghost@example.com";`). A test with truly nothing to prepare keeps an
+  empty `// given`.
+- **Several steps** — successive saves, two concurrent requests — all go in the `when`, each
+  result kept in a variable the `then` asserts. A setup step is never the `when`: in a
+  transfer test the `when` is the transfer, and the balances are read in the `then`.
+- **A contract test** names the committed file it is compared to, and the request is the
+  `when`: `MvcTestResult response = cashIn(tokens.customer(), VALID);` then
+  `assertMatches("payment/cash-in/401-wrong-pin", response);`.
+- **No other comment.** What a comment would explain — why a status, why a rule — goes in a
+  `describedAs` on the assertion it justifies.
+
+The convention is applied by review; no build rule enforces it.
+
+## 3. Running the tests
 
 The unit level needs nothing. Every other level starts its own PostgreSQL through
 Testcontainers, so Docker must be running — Compose is not used.
@@ -64,7 +106,7 @@ One module, one class, one test:
 ./gradlew test --tests "*PaymentUseCaseTest*ReversalTests*"
 ```
 
-## 3. The coverage gate
+## 4. The coverage gate
 
 `./gradlew check`, and therefore `build`, ends with `verifyCoverage`. JaCoCo measures twice:
 every level together (`test`), and the unit level alone (`unitTest`) over the hexagon only —
@@ -99,7 +141,7 @@ Reports, HTML and XML, are in `build/reports/jacoco/test/` and
 Coverage tells what was run, not what was checked. The architecture tests remain the first
 gate.
 
-## 4. The API contract
+## 5. The API contract
 
 Each contract case is compared — status, content type and body — to a committed file under
 `src/test/resources/contracts/`. A difference writes a `*.received.json` beside it and fails
@@ -119,7 +161,7 @@ A boundary therefore changes only through a reviewed diff of those files. To acc
 intended change, replace the committed file with its `*.received.json` and commit both
 together with the code that caused it.
 
-## 5. Structural tests
+## 6. Structural tests
 
 `shared/unit/architecture/` holds the rules that keep the architecture honest, and they fail
 the build like any other test:
@@ -132,7 +174,7 @@ the build like any other test:
 | `ConfigurationHygieneTest` | no secret fallback, every `${VAR}` listed in `.env.example`, example credentials are generator commands |
 | `MigrationNamingConventionTest` | every migration is `V<yyyyMMddHHmm>__snake_case.sql` |
 
-## 6. Test profiles
+## 7. Test profiles
 
 Tests run with `@ActiveProfiles("test")`. `src/test/resources/application.yaml` shadows the
 base file on the test classpath, and `application-test.yaml` layers the profile on top. The
@@ -145,7 +187,7 @@ suite therefore reads no environment variable and needs no `.env`. This configur
 - declares no datasource — every integration and e2e class injects one at runtime through
   `KoraPostgres` and `@DynamicPropertySource`.
 
-## 7. Load testing
+## 8. Load testing
 
 Load tests live in `perf/` and run k6 inside a container. The full runbook is
 [perf/PERF.md](../../perf/PERF.md); the calibration behind the gates is

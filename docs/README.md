@@ -8,7 +8,7 @@ Where everything is, by what you want to do.
 |---|---|
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | make a change and get it merged: workflow, commits, checklist |
 | [development/local-setup.md](./development/local-setup.md) | run the stack: environment file, containers, profiles, IDE |
-| [development/testing.md](./development/testing.md) | run the four test levels, read the coverage gate and the API contract |
+| [development/testing.md](./development/testing.md) | write a test, run the four levels, read the coverage gate and the API contract |
 | [development/database.md](./development/database.md) | write a migration, constrain an enum column, understand the database roles |
 | [development/troubleshooting.md](./development/troubleshooting.md) | fix what usually goes wrong |
 

@@ -24,11 +24,14 @@ class BalanceE2ETest extends AbstractE2ETest {
 
     @Test
     void should_return_zero_balance_for_newly_registered_account() {
+        // given
         SetupData ctx = setupCustomerWithAccount(EMAIL, FULL_NAME, PREFIX, PHONE, PIN);
 
+        // when
         ResponseEntity<BalanceResponse> response = getWithToken(
                 "/payments/balance", ctx.tokens().accessToken(), BalanceResponse.class);
 
+        // then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         BalanceResponse body = response.getBody();
         assertThat(body).isNotNull();
@@ -40,15 +43,17 @@ class BalanceE2ETest extends AbstractE2ETest {
 
     @Test
     void should_return_correct_balance_after_cash_in() {
+        // given
         SetupData ctx = setupCustomerWithAccount(EMAIL, FULL_NAME, PREFIX, PHONE, PIN);
-
         postWithToken("/payments/cash-in",
                 new CashInRequest(PIN, CASH_IN_AMOUNT, "XAF", "ORANGE_MONEY"),
                 ctx.tokens().accessToken(), TransactionResponse.class);
 
+        // when
         ResponseEntity<BalanceResponse> response = getWithToken(
                 "/payments/balance", ctx.tokens().accessToken(), BalanceResponse.class);
 
+        // then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         Assertions.assertNotNull(response.getBody());
         assertThat(response.getBody().amount()).isEqualByComparingTo(CASH_IN_AMOUNT);
@@ -56,8 +61,8 @@ class BalanceE2ETest extends AbstractE2ETest {
 
     @Test
     void should_return_correct_balance_after_two_cash_ins() {
+        // given
         SetupData ctx = setupCustomerWithAccount(EMAIL, FULL_NAME, PREFIX, PHONE, PIN);
-
         postWithToken("/payments/cash-in",
                 new CashInRequest(PIN, CASH_IN_AMOUNT, "XAF", "ORANGE_MONEY"),
                 ctx.tokens().accessToken(), TransactionResponse.class);
@@ -65,9 +70,11 @@ class BalanceE2ETest extends AbstractE2ETest {
                 new CashInRequest(PIN, CASH_IN_AMOUNT, "XAF", "ORANGE_MONEY"),
                 ctx.tokens().accessToken(), TransactionResponse.class);
 
+        // when
         ResponseEntity<BalanceResponse> response = getWithToken(
                 "/payments/balance", ctx.tokens().accessToken(), BalanceResponse.class);
 
+        // then
         Assertions.assertNotNull(response.getBody());
         assertThat(response.getBody().amount())
                 .isEqualByComparingTo(CASH_IN_AMOUNT.multiply(BigDecimal.TWO));
@@ -75,9 +82,13 @@ class BalanceE2ETest extends AbstractE2ETest {
 
     @Test
     void should_return_401_when_no_bearer_token_provided() {
-        ResponseEntity<String> response = http.getForEntity(
-                url("/payments/balance"), String.class);
+        // given
+        String balance = url("/payments/balance");
 
+        // when
+        ResponseEntity<String> response = http.getForEntity(balance, String.class);
+
+        // then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 }

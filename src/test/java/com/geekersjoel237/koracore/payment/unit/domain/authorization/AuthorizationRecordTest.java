@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 class AuthorizationRecordTest {
 
@@ -23,112 +23,168 @@ class AuthorizationRecordTest {
         return AuthorizationRecord.create(TX_ID, PROVIDER_REF, AMOUNT, TTL_15_MIN);
     }
 
-    @Test
-    void create_should_set_status_to_active() {
-        AuthorizationRecord record = freshRecord();
-        assertEquals(AuthorizationStatus.ACTIVE, record.snapshot().status());
+    private AuthorizationRecord expiredButActive() {
+        return AuthorizationRecord.createFromSnapshot(
+                new AuthorizationRecord.Snapshot(
+                        Id.generate(), TX_ID, PROVIDER_REF, AMOUNT,
+                        Instant.now().minus(Duration.ofMinutes(16)),
+                        Instant.now().minus(Duration.ofMinutes(1)),
+                        AuthorizationStatus.ACTIVE));
     }
 
     @Test
-    void create_should_set_expires_at_as_authorized_at_plus_ttl() {
+    void should_be_active_when_created() {
+        // given
+        Duration ttl = TTL_15_MIN;
+
+        // when
+        AuthorizationRecord record = AuthorizationRecord.create(TX_ID, PROVIDER_REF, AMOUNT, ttl);
+
+        // then
+        assertThat(record.snapshot().status()).isEqualTo(AuthorizationStatus.ACTIVE);
+    }
+
+    @Test
+    void should_expire_at_the_authorization_instant_plus_the_ttl() {
+        // given
         Instant before = Instant.now();
+
+        // when
         AuthorizationRecord record = freshRecord();
+
+        // then
         Instant after = Instant.now();
-
         Instant authorizedAt = record.snapshot().authorizedAt();
-        Instant expiresAt = record.snapshot().expiresAt();
-
-        assertTrue(authorizedAt.compareTo(before) >= 0 && authorizedAt.compareTo(after) <= 0,
-                "authorizedAt should be within test window");
-        assertEquals(authorizedAt.plus(TTL_15_MIN), expiresAt);
+        assertThat(authorizedAt).isBetween(before, after);
+        assertThat(record.snapshot().expiresAt()).isEqualTo(authorizedAt.plus(TTL_15_MIN));
     }
 
     @Test
-    void isExpired_should_return_false_when_within_ttl() {
+    void should_not_be_expired_within_the_ttl() {
+        // given
         AuthorizationRecord record = freshRecord();
-        assertFalse(record.isExpired());
+
+        // when
+        boolean expired = record.isExpired();
+
+        // then
+        assertThat(expired).isFalse();
     }
 
     @Test
-    void isExpired_should_return_true_after_ttl_has_passed() {
-        AuthorizationRecord record = AuthorizationRecord.createFromSnapshot(
-                new AuthorizationRecord.Snapshot(
-                        Id.generate(), TX_ID, PROVIDER_REF, AMOUNT,
-                        Instant.now().minus(Duration.ofMinutes(16)),
-                        Instant.now().minus(Duration.ofMinutes(1)),
-                        AuthorizationStatus.ACTIVE
-                )
-        );
-        assertTrue(record.isExpired());
+    void should_be_expired_once_the_ttl_has_passed() {
+        // given
+        AuthorizationRecord record = expiredButActive();
+
+        // when
+        boolean expired = record.isExpired();
+
+        // then
+        assertThat(expired).isTrue();
     }
 
     @Test
-    void isActive_should_return_true_when_status_is_active_and_within_ttl() {
-        assertTrue(freshRecord().isActive());
-    }
-
-    @Test
-    void isActive_should_return_false_when_expired_but_status_still_active() {
-        AuthorizationRecord record = AuthorizationRecord.createFromSnapshot(
-                new AuthorizationRecord.Snapshot(
-                        Id.generate(), TX_ID, PROVIDER_REF, AMOUNT,
-                        Instant.now().minus(Duration.ofMinutes(16)),
-                        Instant.now().minus(Duration.ofMinutes(1)),
-                        AuthorizationStatus.ACTIVE
-                )
-        );
-        assertFalse(record.isActive());
-    }
-
-    @Test
-    void isActive_should_return_false_when_status_is_consumed() {
+    void should_be_active_when_active_and_within_the_ttl() {
+        // given
         AuthorizationRecord record = freshRecord();
+
+        // when
+        boolean active = record.isActive();
+
+        // then
+        assertThat(active).isTrue();
+    }
+
+    @Test
+    void should_not_be_active_when_expired_though_its_status_is_still_active() {
+        // given
+        AuthorizationRecord record = expiredButActive();
+
+        // when
+        boolean active = record.isActive();
+
+        // then
+        assertThat(active).isFalse();
+    }
+
+    @Test
+    void should_not_be_active_once_consumed() {
+        // given
+        AuthorizationRecord record = freshRecord();
+
+        // when
         record.consume();
-        assertFalse(record.isActive());
+
+        // then
+        assertThat(record.isActive()).isFalse();
     }
 
     @Test
-    void isActive_should_return_false_when_status_is_cancelled() {
+    void should_not_be_active_once_cancelled() {
+        // given
         AuthorizationRecord record = freshRecord();
+
+        // when
         record.cancel();
-        assertFalse(record.isActive());
+
+        // then
+        assertThat(record.isActive()).isFalse();
     }
 
     @Test
-    void consume_should_set_status_to_consumed_and_deactivate() {
+    void should_record_consumed_when_consumed() {
+        // given
         AuthorizationRecord record = freshRecord();
+
+        // when
         record.consume();
-        assertEquals(AuthorizationStatus.CONSUMED, record.snapshot().status());
-        assertFalse(record.isActive());
+
+        // then
+        assertThat(record.snapshot().status()).isEqualTo(AuthorizationStatus.CONSUMED);
+        assertThat(record.isActive()).isFalse();
     }
 
     @Test
-    void cancel_should_set_status_to_cancelled_and_deactivate() {
+    void should_record_cancelled_when_cancelled() {
+        // given
         AuthorizationRecord record = freshRecord();
+
+        // when
         record.cancel();
-        assertEquals(AuthorizationStatus.CANCELLED, record.snapshot().status());
-        assertFalse(record.isActive());
+
+        // then
+        assertThat(record.snapshot().status()).isEqualTo(AuthorizationStatus.CANCELLED);
+        assertThat(record.isActive()).isFalse();
     }
 
     @Test
-    void expire_should_set_status_to_expired_and_deactivate() {
+    void should_record_expired_when_expired() {
+        // given
         AuthorizationRecord record = freshRecord();
+
+        // when
         record.expire();
-        assertEquals(AuthorizationStatus.EXPIRED, record.snapshot().status());
-        assertFalse(record.isActive());
+
+        // then
+        assertThat(record.snapshot().status()).isEqualTo(AuthorizationStatus.EXPIRED);
+        assertThat(record.isActive()).isFalse();
     }
 
     @Test
-    void snapshot_should_return_all_fields() {
+    void should_carry_every_field_in_its_snapshot() {
+        // given
         AuthorizationRecord record = freshRecord();
+
+        // when
         AuthorizationRecord.Snapshot snap = record.snapshot();
 
-        assertNotNull(snap.id());
-        assertEquals(TX_ID, snap.transactionId());
-        assertEquals(PROVIDER_REF, snap.providerReference());
-        assertEquals(AMOUNT, snap.authorizedAmount());
-        assertNotNull(snap.authorizedAt());
-        assertNotNull(snap.expiresAt());
-        assertEquals(AuthorizationStatus.ACTIVE, snap.status());
+        // then
+        assertThat(snap.id()).isNotNull();
+        assertThat(snap.transactionId()).isEqualTo(TX_ID);
+        assertThat(snap.providerReference()).isEqualTo(PROVIDER_REF);
+        assertThat(snap.authorizedAmount()).isEqualTo(AMOUNT);
+        assertThat(snap.authorizedAt()).isNotNull();
+        assertThat(snap.expiresAt()).isNotNull();
+        assertThat(snap.status()).isEqualTo(AuthorizationStatus.ACTIVE);
     }
 }
