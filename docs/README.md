@@ -16,6 +16,7 @@ Where everything is, by what you want to do.
 
 | Document | Read it to |
 |---|---|
+| [architecture/sequence-diagrams.md](./architecture/sequence-diagrams.md) | follow a request through the layers: the command road, cash-out, cash-in, transfer, reads, authentication, the expiry job |
 | [engineering-standards.md](./engineering-standards.md) | the principles, the definition of done, the testing strategy, the architecture and the conventions |
 | [../CLAUDE.md](../CLAUDE.md) | the invariants, the domain vocabulary and the rules a review applies to a diff |
 | [adr/](./adr/README.md) | every significant decision, and what it cost |

@@ -71,7 +71,7 @@ public final class CashOutService implements CashOutCommandHandler {
             authorization = provider.authorize(cmd.amount(), cmd.paymentMethod(),
                     correlationId, ProviderOperationType.DISBURSEMENT, initiated.phone());
         } catch (PaymentTimeoutProviderException e) {
-            return boundary.execute(() -> recordAuthorizationUnknown(initiated.transactionId()));
+            return boundary.execute(() -> markCashOutUnknown(initiated.transactionId()));
         } catch (PaymentProviderException e) {
             return boundary.execute(() -> failAuthorization(initiated.transactionId()));
         }
@@ -79,7 +79,7 @@ public final class CashOutService implements CashOutCommandHandler {
         try {
             provider.capture(cmd.paymentMethod(), authorization.providerReference(), correlationId);
         } catch (PaymentTimeoutProviderException e) {
-            return boundary.execute(() -> recordCaptureUnknown(initiated.transactionId(), authorization, cmd));
+            return boundary.execute(() -> markCashOutUnknown(initiated.transactionId(), authorization, cmd));
         } catch (PaymentProviderException e) {
             return boundary.execute(() -> failCapture(initiated.transactionId(), authorization, cmd));
         }
@@ -140,7 +140,7 @@ public final class CashOutService implements CashOutCommandHandler {
         return CashOutResult.of(tx);
     }
 
-    private CashOutResult recordAuthorizationUnknown(Id transactionId) {
+    private CashOutResult markCashOutUnknown(Id transactionId) {
         Transaction tx = reload(transactionId);
         tx.markUnknown();
         flushHistorySince(tx);
@@ -148,7 +148,7 @@ public final class CashOutService implements CashOutCommandHandler {
         return CashOutResult.of(tx);
     }
 
-    private CashOutResult recordCaptureUnknown(Id transactionId, AuthorizationResult authorization, CashOutCommand cmd) {
+    private CashOutResult markCashOutUnknown(Id transactionId, AuthorizationResult authorization, CashOutCommand cmd) {
         Transaction tx = reload(transactionId);
         authorizationRecordRepository.save(AuthorizationRecord.create(
                 transactionId, authorization.providerReference(), cmd.amount(), AUTHORIZATION_TTL));
