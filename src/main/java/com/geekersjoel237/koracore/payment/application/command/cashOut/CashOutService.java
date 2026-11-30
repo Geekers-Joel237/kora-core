@@ -20,12 +20,10 @@ import com.geekersjoel237.koracore.shared.domain.vo.Id;
 import com.geekersjoel237.koracore.shared.domain.vo.PhoneNumber;
 import com.geekersjoel237.koracore.shared.ports.out.transaction.TransactionBoundary;
 
-import java.time.Duration;
 
 
 public final class CashOutService implements CashOutCommandHandler {
 
-    private static final Duration AUTHORIZATION_TTL = Duration.ofMinutes(15);
 
     private final TransactionBoundary boundary;
     private final RetryPolicy retry;
@@ -118,7 +116,7 @@ public final class CashOutService implements CashOutCommandHandler {
         Account floatAccount = loadFloatAccount();
 
         AuthorizationRecord record = AuthorizationRecord.create(
-                transactionId, authorization.providerReference(), cmd.amount(), AUTHORIZATION_TTL);
+                transactionId, authorization.providerReference(), cmd.amount(), authorization.expiresAt());
         authorizationRecordRepository.save(record);
 
         tx.authorize();
@@ -151,7 +149,7 @@ public final class CashOutService implements CashOutCommandHandler {
     private CashOutResult markCashOutUnknown(Id transactionId, AuthorizationResult authorization, CashOutCommand cmd) {
         Transaction tx = reload(transactionId);
         authorizationRecordRepository.save(AuthorizationRecord.create(
-                transactionId, authorization.providerReference(), cmd.amount(), AUTHORIZATION_TTL));
+                transactionId, authorization.providerReference(), cmd.amount(), authorization.expiresAt()));
         tx.authorize();
         tx.markUnknown();
         flushHistorySince(tx);
@@ -172,7 +170,7 @@ public final class CashOutService implements CashOutCommandHandler {
         Transaction tx = reload(transactionId);
 
         AuthorizationRecord record = AuthorizationRecord.create(
-                transactionId, authorization.providerReference(), cmd.amount(), AUTHORIZATION_TTL);
+                transactionId, authorization.providerReference(), cmd.amount(), authorization.expiresAt());
         authorizationRecordRepository.save(record);
         tx.authorize();
         record.cancel();

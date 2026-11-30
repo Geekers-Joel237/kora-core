@@ -172,7 +172,7 @@ sequenceDiagram
                 TB->>TR: findById(tx)
                 TB->>AR: findByCustomerIdForUpdate (wallet)
                 TB->>AR: findFloatByProviderId
-                TB->>AUR: save(AuthorizationRecord ACTIVE, TTL 15 min)
+                TB->>AUR: save(AuthorizationRecord ACTIVE, until the provider's expiresAt)
                 TB->>TB: tx.authorize(), tx.capture()
                 TB->>FH: findActiveByTransactionId
                 TB->>L: capture(tx, hold, wallet, float)

@@ -808,7 +808,7 @@ class PaymentUseCaseTest {
             holdRepo.save(hold);
             Id transactionId = tx.snapshot().transactionId();
             authorizationRecordRepo.save(AuthorizationRecord.create(
-                    transactionId, "provider-ref-001", amount, Duration.ofMinutes(15)));
+                    transactionId, "provider-ref-001", amount, Instant.now().plus(Duration.ofMinutes(15))));
             return transactionId;
         }
 
@@ -884,6 +884,36 @@ class PaymentUseCaseTest {
         }
 
         @Test
+        void should_keep_the_window_of_the_provider_on_a_cash_in_whose_capture_times_out() {
+            // given
+            provider.setAuthorizationWindow(Duration.ofMinutes(3));
+            provider.setBehavior(TIMEOUT_ON_CAPTURE);
+
+            // when
+            var result = cashIn.execute(
+                    new CashInCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD));
+
+            // then
+            assertEquals(provider.lastAuthorizationExpiresAt(),
+                    activeAuthorization(new Id(result.transactionId())).snapshot().expiresAt());
+        }
+
+        @Test
+        void should_keep_the_window_of_the_provider_on_a_cash_out_whose_capture_times_out() {
+            // given
+            provider.setAuthorizationWindow(Duration.ofMinutes(3));
+            provider.setBehavior(TIMEOUT_ON_CAPTURE);
+
+            // when
+            var result = cashOut.execute(
+                    new CashOutCommand(Id.generate(), CUST_ID_A, RAW_PIN, AMOUNT_5K, PAYMENT_METHOD));
+
+            // then
+            assertEquals(provider.lastAuthorizationExpiresAt(),
+                    activeAuthorization(new Id(result.transactionId())).snapshot().expiresAt());
+        }
+
+        @Test
         void should_leave_the_transaction_unknown_when_the_reversal_times_out_at_the_provider() {
             // given
             Id transactionId = authorizedCashOut(AMOUNT_5K);
@@ -926,7 +956,7 @@ class PaymentUseCaseTest {
         transactionRepo.save(tx);
         Id transactionId = tx.snapshot().transactionId();
         authorizationRecordRepo.save(AuthorizationRecord.create(
-                transactionId, "provider-ref-002", amount, Duration.ofMinutes(15)));
+                transactionId, "provider-ref-002", amount, Instant.now().plus(Duration.ofMinutes(15))));
         return transactionId;
     }
 
@@ -1376,7 +1406,7 @@ class PaymentUseCaseTest {
             // given
             Id dangling = new Id("trx-dangling");
             authorizationRecordRepo.save(AuthorizationRecord.create(
-                    dangling, "provider-ref-003", AMOUNT_5K, Duration.ofMinutes(15)));
+                    dangling, "provider-ref-003", AMOUNT_5K, Instant.now().plus(Duration.ofMinutes(15))));
 
             // when
             expireAt(Instant.now().plus(Duration.ofHours(1)));

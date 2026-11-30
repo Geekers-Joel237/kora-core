@@ -13,8 +13,8 @@ import com.geekersjoel237.koracore.shared.domain.vo.Id;
 import com.geekersjoel237.koracore.shared.domain.vo.PhoneNumber;
 import com.geekersjoel237.koracore.payment.domain.vo.ReverseResult;
 
+import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 public class InMemoryPaymentProviderAdapter implements PaymentProviderPort {
@@ -26,6 +26,8 @@ public class InMemoryPaymentProviderAdapter implements PaymentProviderPort {
     private int captureCalls = 0;
     private String lastAuthorizationReference = null;
     private String lastReversalReference = null;
+    private Duration authorizationWindow = Duration.ofMinutes(15);
+    private Instant lastAuthorizationExpiresAt = null;
 
     public InMemoryPaymentProviderAdapter(Behavior behavior) {
         this.behavior = behavior;
@@ -34,6 +36,12 @@ public class InMemoryPaymentProviderAdapter implements PaymentProviderPort {
     public void setBehavior(Behavior behavior) {
         this.behavior = behavior;
     }
+
+    public void setAuthorizationWindow(Duration authorizationWindow) {
+        this.authorizationWindow = authorizationWindow;
+    }
+
+    public Instant lastAuthorizationExpiresAt() { return lastAuthorizationExpiresAt; }
 
     public int authorizeCalls() { return authorizeCalls; }
     public int captureCalls()   { return captureCalls; }
@@ -50,6 +58,7 @@ public class InMemoryPaymentProviderAdapter implements PaymentProviderPort {
         this.captureCalls = 0;
         this.lastAuthorizationReference = null;
         this.lastReversalReference = null;
+        this.lastAuthorizationExpiresAt = null;
     }
 
     @Override
@@ -68,9 +77,8 @@ public class InMemoryPaymentProviderAdapter implements PaymentProviderPort {
             throw new PaymentTimeoutProviderException("Provider simulated authorization timeout");
 
         lastAuthorizationReference = UUID.randomUUID().toString();
-        return new AuthorizationResult(
-                lastAuthorizationReference,
-                Instant.now().plus(15, ChronoUnit.MINUTES));
+        lastAuthorizationExpiresAt = Instant.now().plus(authorizationWindow);
+        return new AuthorizationResult(lastAuthorizationReference, lastAuthorizationExpiresAt);
     }
 
     @Override

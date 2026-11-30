@@ -48,8 +48,9 @@
   (L-15).
 - **Performance is measured once, on a laptop, at 25 req/s.** The Step 3 target is 100 req/s.
 
-The next work is **money safety at the provider boundary**: take each authorization's lifetime
-from its provider, then write what Kora knows of a provider operation *before* the call (§5, §7).
+The next work is **money safety at the provider boundary**: write what Kora knows of a provider
+operation *before* the call (§5, §7). Each authorization already lives as long as its provider
+says, since 2026-11-30.
 
 ---
 
@@ -190,8 +191,9 @@ through `ledger_entries`. **Deferred**: a scheduled, detection-only query comes 
 snapshots of Step 6.
 
 **N-11 · The `AuthorizationRecord` does almost none of what it was designed for.** No committed
-transaction is ever `AUTHORIZED`, so the expiry job is dormant; its lifetime ignores the
-provider's `expiresAt`; it does not cover L-2. **Accepted** 2026-11-29, option A. Studied in §5.
+transaction is ever `AUTHORIZED`, so the expiry job is dormant; it does not cover L-2.
+**Accepted** 2026-11-29, option A. Its lifetime comes from the provider since 2026-11-30.
+Studied in §5.
 
 ### 4.2 Security
 
@@ -312,12 +314,16 @@ Always after the provider answered, never in TX-1:
   transactions, so no active record is ever attached to one. The job is correct and tested in
   `PaymentUseCaseTest.AuthorizationExpiry`, but those tests build their `AUTHORIZED` transaction
   by hand; no use case produces that case today.
-- **The TTL is invented.** `AuthorizationResult` returns the provider's `expiresAt`, and nothing
-  reads it: every record gets a hard-coded `AUTHORIZATION_TTL` of 15 minutes, in `CashInService`
-  and `CashOutService`. A record expires on Kora's clock, not the provider's, and every
-  provider gets the same window whatever its own.
+- **The TTL was Kora's, not the provider's.** **Closed** 2026-11-30. Every record got a
+  hard-coded `AUTHORIZATION_TTL` of 15 minutes, whatever the provider's `expiresAt`. Now
+  `CashInService` and `CashOutService` give the record the provider's `expiresAt`, and each
+  provider authorizes for its own window, `kora.provider.<provider>.authorization-window`:
+  `orange-money`, `momo`, `card`, 15 minutes by default. Evidence:
+  `PaymentMethodProviderWindowTest`, and two cases of `PaymentUseCaseTest.ProviderTimeoutTests`,
+  one per use case.
 - **It does not cover L-2.** Created inside TX-2, it rolls back with TX-2, so the provider
   reference is lost exactly when it is needed.
+
 ### 5.5 One provider contract, whatever the provider
 
 Kora is built so that any provider can be plugged in behind `PaymentProviderPort`, with no
@@ -342,7 +348,7 @@ structure, the card model, and decides what each phase means for it:
 
 | | Option | What it solves | What it costs | Verdict |
 |---|---|---|---|---|
-| **A** | Keep the code; the record is an audit row, the expiry job dormant | Nothing; every hole stays listed and accepted until Steps 4 to 6 | A tested job for a case no flow produces; a TTL that does not match the provider's | **Chosen 2026-11-29**, as a transitional state |
+| **A** | Keep the code; the record is an audit row, the expiry job dormant | Nothing; every hole stays listed and accepted until Steps 4 to 6 | A tested job for a case no flow produces | **Chosen 2026-11-29**, as a transitional state |
 | **B** | Remove the TTL and the expiry job | Dead code and a false promise | The job comes back as soon as a state `AUTHORIZED` is committed — a provider whose capture comes later | **Rejected**: every provider keeps the two-phase structure of §5.5 |
 | **C** | Commit the authorization as soon as it arrives: a small transaction after `authorize` moves the transaction to `AUTHORIZED` and saves the record `ACTIVE`, then capture, then TX-2 | The TTL and the job regain their meaning; the provider reference survives a failed capture or TX-2 | One more transaction per payment; `AUTHORIZED` visible to the customer as `PENDING`; a new crash window between authorization and capture | **Rejected on its own.** If the capture succeeds and TX-2 then fails — L-2 — the transaction stays `AUTHORIZED` with an active record; at the end of the TTL the expiry job fails the payment and **releases the hold**. On a cash-out the provider has paid the customer and Kora gives the funds back as well: a double spend. Safe only once the job asks the provider before failing anything |
 | **D** | A journal of provider operations, written before the call: TX-1 records an intent — operation, amount, **Kora's own reference**, sent to the provider as its idempotency key — `PENDING`, and each answer updates it; the record becomes one step of that journal | The only option that closes L-2 and G-1: even after a crash before the provider's reference came back, Kora's own reference lets it ask the provider what happened; `UNKNOWN` gets a way out | One more write per provider call; a schema to design; the provider must accept Kora's reference and be idempotent on it — the simulator does not today | **The direction.** The common ground of Step 4 (`idempotency_log`, "what to do if the provider answers after the timeout?"), Step 5 (a saga needs the persisted state of each step) and Step 6 (reconciliation compares this journal with the provider's reports) |
@@ -350,7 +356,8 @@ structure, the card model, and decides what each phase means for it:
 
 ### 5.7 Decision — 2026-11-29: option A
 
-The code does not change. The record is an audit row of what the provider authorized, and the
+The design does not change; only the record's lifetime now comes from its provider
+(2026-11-30). The record is an audit row of what the provider authorized, and the
 one carrier of a provider reference when a capture times out; the expiry job is correct, tested
 and dormant. Three rules hold until option D replaces this design:
 
@@ -396,18 +403,17 @@ readable.
 
 | Order | Work | Closes | Step |
 |---|---|---|---|
-| 1 | **The authorization window from each provider**: its own configuration, returned in `expiresAt` and read by the use cases instead of `AUTHORIZATION_TTL` | N-11 | — |
-| 2 | **A journal of provider operations written before the call**, keyed on Kora's own reference, and `capture` as a direct status query for providers that collect at `authorize` | L-2, L-3 detection, N-11 | 4 |
-| 3 | **Server-side idempotency key**, bound to the user, that returns the original result | L-4 | 4 |
-| 4 | **Abuse controls**: an attempt counter on OTP challenges, rate limits on `/auth/**` and on PIN checks | L-8, L-9 | 4 |
-| 5 | **SMTP timeouts now**; the OTP mail delivered after commit through the outbox, with bounded retries | N-5 | 5 |
-| 6 | **`/error` permitted**, pinned by a test | N-4 | — |
-| 7 | **A trace id on every request**, read or write: Micrometer Tracing with the OpenTelemetry bridge, in the logs, a response header and every problem | first step of L-15 | 10, pulled forward |
-| 8 | **Always-on business metrics**: commands, provider calls, stuck transactions, balance divergence | L-15, L-7 | 10, pulled forward |
-| 9 | **Refine the reversal journey and reopen it**: an ADR on what a reversal means before and after capture, then typed errors | §6, R-5, R-7, N-1 | — |
-| 10 | **100 req/s run on production-like infrastructure** | §4.4 | 3 (gate) |
-| 11 | **Step 2 phase B**: `OpenWalletUseCase`, wallet lookup by phone, crossing classes to zero; fix the drift of §4.5 in `ROADMAP.md` | §4.5 | 2 |
-| — | Done: funds holds (L-1), database roles and append-only ledger (L-11, L-6), token hardening (L-10), error contract and correlation id (N-6 to N-9), reversal hardened then closed (R-1 to R-4, L-13) | | |
+| 1 | **A journal of provider operations written before the call**, keyed on Kora's own reference, and `capture` as a direct status query for providers that collect at `authorize` | L-2, L-3 detection, N-11 | 4 |
+| 2 | **Server-side idempotency key**, bound to the user, that returns the original result | L-4 | 4 |
+| 3 | **Abuse controls**: an attempt counter on OTP challenges, rate limits on `/auth/**` and on PIN checks | L-8, L-9 | 4 |
+| 4 | **SMTP timeouts now**; the OTP mail delivered after commit through the outbox, with bounded retries | N-5 | 5 |
+| 5 | **`/error` permitted**, pinned by a test | N-4 | — |
+| 6 | **A trace id on every request**, read or write: Micrometer Tracing with the OpenTelemetry bridge, in the logs, a response header and every problem | first step of L-15 | 10, pulled forward |
+| 7 | **Always-on business metrics**: commands, provider calls, stuck transactions, balance divergence | L-15, L-7 | 10, pulled forward |
+| 8 | **Refine the reversal journey and reopen it**: an ADR on what a reversal means before and after capture, then typed errors | §6, R-5, R-7, N-1 | — |
+| 9 | **100 req/s run on production-like infrastructure** | §4.4 | 3 (gate) |
+| 10 | **Step 2 phase B**: `OpenWalletUseCase`, wallet lookup by phone, crossing classes to zero; fix the drift of §4.5 in `ROADMAP.md` | §4.5 | 2 |
+| — | Done: the authorization window from each provider (N-11, in part, 2026-11-30), funds holds (L-1), database roles and append-only ledger (L-11, L-6), token hardening (L-10), error contract and correlation id (N-6 to N-9), reversal hardened then closed (R-1 to R-4, L-13) | | |
 
 ---
 
@@ -420,6 +426,7 @@ readable.
 | 2026-11-23 | `42090b1` | Status of every limit; the reversal reviewed end to end (R-1 to R-8); N-5 to N-9 found; E-1 and E-2 fixed. 78 classes, 855 tests |
 | 2026-11-24 to 25 | #24 to #26 | Error contract and correlation id (N-6 to N-9 closed); the reversal hardened, then closed; every test renamed `should_…` and split into given, when, then |
 | 2026-11-29 | `f0a1292` | The authorization record studied (N-11, option A); one two-phase contract for every provider, its window taken from the provider (§5.5); the document rewritten into one current state. 81 classes, 897 tests |
+| 2026-11-30 | `feature/sequence-diagrams` | Each authorization's window taken from its provider: the hard-coded TTL closed (§5.4). 82 classes, 902 tests |
 
 What v2 says that no longer holds:
 
