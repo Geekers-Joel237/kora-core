@@ -20,12 +20,10 @@ import com.geekersjoel237.koracore.shared.domain.vo.Id;
 import com.geekersjoel237.koracore.shared.domain.vo.PhoneNumber;
 import com.geekersjoel237.koracore.shared.ports.out.transaction.TransactionBoundary;
 
-import java.time.Duration;
 
 
 public final class CashOutService implements CashOutCommandHandler {
 
-    private static final Duration AUTHORIZATION_TTL = Duration.ofMinutes(15);
 
     private final TransactionBoundary boundary;
     private final RetryPolicy retry;
@@ -71,7 +69,7 @@ public final class CashOutService implements CashOutCommandHandler {
             authorization = provider.authorize(cmd.amount(), cmd.paymentMethod(),
                     correlationId, ProviderOperationType.DISBURSEMENT, initiated.phone());
         } catch (PaymentTimeoutProviderException e) {
-            return boundary.execute(() -> recordAuthorizationUnknown(initiated.transactionId()));
+            return boundary.execute(() -> markCashOutUnknown(initiated.transactionId()));
         } catch (PaymentProviderException e) {
             return boundary.execute(() -> failAuthorization(initiated.transactionId()));
         }
@@ -79,7 +77,7 @@ public final class CashOutService implements CashOutCommandHandler {
         try {
             provider.capture(cmd.paymentMethod(), authorization.providerReference(), correlationId);
         } catch (PaymentTimeoutProviderException e) {
-            return boundary.execute(() -> recordCaptureUnknown(initiated.transactionId(), authorization, cmd));
+            return boundary.execute(() -> markCashOutUnknown(initiated.transactionId(), authorization, cmd));
         } catch (PaymentProviderException e) {
             return boundary.execute(() -> failCapture(initiated.transactionId(), authorization, cmd));
         }
@@ -118,7 +116,7 @@ public final class CashOutService implements CashOutCommandHandler {
         Account floatAccount = loadFloatAccount();
 
         AuthorizationRecord record = AuthorizationRecord.create(
-                transactionId, authorization.providerReference(), cmd.amount(), AUTHORIZATION_TTL);
+                transactionId, authorization.providerReference(), cmd.amount(), authorization.expiresAt());
         authorizationRecordRepository.save(record);
 
         tx.authorize();
@@ -140,7 +138,7 @@ public final class CashOutService implements CashOutCommandHandler {
         return CashOutResult.of(tx);
     }
 
-    private CashOutResult recordAuthorizationUnknown(Id transactionId) {
+    private CashOutResult markCashOutUnknown(Id transactionId) {
         Transaction tx = reload(transactionId);
         tx.markUnknown();
         flushHistorySince(tx);
@@ -148,10 +146,10 @@ public final class CashOutService implements CashOutCommandHandler {
         return CashOutResult.of(tx);
     }
 
-    private CashOutResult recordCaptureUnknown(Id transactionId, AuthorizationResult authorization, CashOutCommand cmd) {
+    private CashOutResult markCashOutUnknown(Id transactionId, AuthorizationResult authorization, CashOutCommand cmd) {
         Transaction tx = reload(transactionId);
         authorizationRecordRepository.save(AuthorizationRecord.create(
-                transactionId, authorization.providerReference(), cmd.amount(), AUTHORIZATION_TTL));
+                transactionId, authorization.providerReference(), cmd.amount(), authorization.expiresAt()));
         tx.authorize();
         tx.markUnknown();
         flushHistorySince(tx);
@@ -172,7 +170,7 @@ public final class CashOutService implements CashOutCommandHandler {
         Transaction tx = reload(transactionId);
 
         AuthorizationRecord record = AuthorizationRecord.create(
-                transactionId, authorization.providerReference(), cmd.amount(), AUTHORIZATION_TTL);
+                transactionId, authorization.providerReference(), cmd.amount(), authorization.expiresAt());
         authorizationRecordRepository.save(record);
         tx.authorize();
         record.cancel();

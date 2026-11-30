@@ -19,6 +19,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,6 +31,7 @@ class PaymentProviderRouterTest {
 
     private static final Amount AMOUNT = Amount.of(BigDecimal.valueOf(5_000), "XAF");
     private static final PhoneNumber PHONE = PhoneNumber.of("+237", "699887766");
+    private static final Duration WINDOW = Duration.ofMinutes(15);
 
     private final RecordingProvider orangeMoney = new RecordingProvider(PaymentMethod.ORANGE_MONEY);
     private final RecordingProvider momo = new RecordingProvider(PaymentMethod.MOBILE_MONEY);
@@ -85,7 +87,7 @@ class PaymentProviderRouterTest {
         // given
         var simulator = new MobileMoneyPaymentProviderAdapter("SUCCESS", false, 0, 0, 0);
         var wired = new PaymentProviderRouter(List.of(
-                new OrangeMoneyProvider(simulator), new MomoProvider(simulator), new CardProvider(simulator)));
+                new OrangeMoneyProvider(simulator, WINDOW), new MomoProvider(simulator, WINDOW), new CardProvider(simulator, WINDOW)));
 
         // when
         Throwable thrown = catchThrowable(() -> {
@@ -104,7 +106,7 @@ class PaymentProviderRouterTest {
         // given
         var simulator = new MobileMoneyPaymentProviderAdapter("SUCCESS", false, 0, 0, 0);
         var wired = new PaymentProviderRouter(List.of(
-                new OrangeMoneyProvider(simulator), new MomoProvider(simulator), new CardProvider(simulator)));
+                new OrangeMoneyProvider(simulator, WINDOW), new MomoProvider(simulator, WINDOW), new CardProvider(simulator, WINDOW)));
 
         // when
         Throwable thrown = catchThrowable(() -> wired.capture(PaymentMethod.WALLET, "ref", Id.generate()));

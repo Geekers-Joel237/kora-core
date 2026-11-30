@@ -15,8 +15,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Component
@@ -48,7 +48,8 @@ public class MobileMoneyPaymentProviderAdapter {
                                          PaymentMethod paymentMethod,
                                          Id correlationId,
                                          ProviderOperationType operationType,
-                                         PhoneNumber customerPhone) {
+                                         PhoneNumber customerPhone,
+                                         Duration authorizationWindow) {
         log.debug("authorize — operationType={} amount={} currency={} method={} correlationId={}",
                 operationType, amount.value(), amount.currency(),
                 paymentMethod.value(), correlationId.value());
@@ -56,9 +57,7 @@ public class MobileMoneyPaymentProviderAdapter {
         checkBehavior(Checkpoint.AUTHORIZE);
         simulateLatency(authorizeMs);
 
-        return new AuthorizationResult(
-                UUID.randomUUID().toString(),
-                Instant.now().plus(15, ChronoUnit.MINUTES));
+        return new AuthorizationResult(UUID.randomUUID().toString(), Instant.now().plus(authorizationWindow));
     }
 
     public CaptureResult capture(String authorizationReference, Id correlationId) {

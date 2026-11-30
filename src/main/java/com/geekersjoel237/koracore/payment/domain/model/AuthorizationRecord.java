@@ -3,7 +3,6 @@ package com.geekersjoel237.koracore.payment.domain.model;
 import com.geekersjoel237.koracore.shared.domain.vo.Amount;
 import com.geekersjoel237.koracore.shared.domain.vo.Id;
 
-import java.time.Duration;
 import java.time.Instant;
 
 public class AuthorizationRecord {
@@ -35,11 +34,10 @@ public class AuthorizationRecord {
     public static AuthorizationRecord create(Id transactionId,
                                              String providerReference,
                                              Amount amount,
-                                             Duration ttl) {
-        Instant now = Instant.now();
+                                             Instant expiresAt) {
         return new AuthorizationRecord(
                 Id.generate(), transactionId, providerReference,
-                amount, now, now.plus(ttl), AuthorizationStatus.ACTIVE);
+                amount, Instant.now(), expiresAt, AuthorizationStatus.ACTIVE);
     }
 
     public static AuthorizationRecord createFromSnapshot(Snapshot snap) {

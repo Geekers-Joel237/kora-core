@@ -17,10 +17,8 @@ class AuthorizationRecordTest {
     private static final Id TX_ID = new Id("tx-001");
     private static final String PROVIDER_REF = "provider-ref-abc";
     private static final Amount AMOUNT = Amount.of(BigDecimal.valueOf(10_000), "XAF");
-    private static final Duration TTL_15_MIN = Duration.ofMinutes(15);
-
     private AuthorizationRecord freshRecord() {
-        return AuthorizationRecord.create(TX_ID, PROVIDER_REF, AMOUNT, TTL_15_MIN);
+        return AuthorizationRecord.create(TX_ID, PROVIDER_REF, AMOUNT, Instant.now().plus(Duration.ofMinutes(15)));
     }
 
     private AuthorizationRecord expiredButActive() {
@@ -35,28 +33,28 @@ class AuthorizationRecordTest {
     @Test
     void should_be_active_when_created() {
         // given
-        Duration ttl = TTL_15_MIN;
+        Instant expiresAt = Instant.now().plus(Duration.ofMinutes(15));
 
         // when
-        AuthorizationRecord record = AuthorizationRecord.create(TX_ID, PROVIDER_REF, AMOUNT, ttl);
+        AuthorizationRecord record = AuthorizationRecord.create(TX_ID, PROVIDER_REF, AMOUNT, expiresAt);
 
         // then
         assertThat(record.snapshot().status()).isEqualTo(AuthorizationStatus.ACTIVE);
     }
 
     @Test
-    void should_expire_at_the_authorization_instant_plus_the_ttl() {
+    void should_expire_when_its_provider_says_the_authorization_expires() {
         // given
         Instant before = Instant.now();
+        Instant providerExpiry = before.plus(Duration.ofMinutes(7));
 
         // when
-        AuthorizationRecord record = freshRecord();
+        AuthorizationRecord record = AuthorizationRecord.create(TX_ID, PROVIDER_REF, AMOUNT, providerExpiry);
 
         // then
         Instant after = Instant.now();
-        Instant authorizedAt = record.snapshot().authorizedAt();
-        assertThat(authorizedAt).isBetween(before, after);
-        assertThat(record.snapshot().expiresAt()).isEqualTo(authorizedAt.plus(TTL_15_MIN));
+        assertThat(record.snapshot().authorizedAt()).isBetween(before, after);
+        assertThat(record.snapshot().expiresAt()).isEqualTo(providerExpiry);
     }
 
     @Test
