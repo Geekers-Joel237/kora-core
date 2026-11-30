@@ -356,7 +356,7 @@ Deliberate and tracked. Do not raise them on a PR.
   and is absent from `/v3/api-docs`. `ReversePaymentService` and its unit tests stay, as do
   `api-contract/admin.openapi.json` and `contracts/admin/`, ready for the reopening. Open:
   what a reversal means before and after capture, a refused release, the remaining findings
-  of the state of view v3, §9.2.
+  of the state of view v3, §6.
 
 ## 10. Key files
 
@@ -367,8 +367,10 @@ Deliberate and tracked. Do not raise them on a PR.
 - `docs/development/` — `local-setup.md` (environment, Compose, profiles, configuration assignment), `testing.md` (levels, how a test is written, coverage gate, API contract), `database.md` (migration naming, enum constraints, roles), `troubleshooting.md`; configuration assignment and migration naming are both test-enforced
 - `SECURITY.md` — vulnerability reporting, through GitHub private reporting
 - `docs/problems.md` — the catalog of error codes: one entry per `code()`, each the target of a problem's `type`
-- `docs/kora-core-state-of-view-v3.md` — review at `d28a6be`: what holds, what does
-  not, ranked limits L-1 to L-15. Kept as written; a closed limit gets a dated note.
+- `docs/kora-core-state-of-view-v3.md` — the current state at `f0a1292`, rewritten
+  2026-11-29 from the review of `d28a6be`: what holds, the decisions and their price, the
+  limits still open, what Kora knows of a provider operation, what comes next. Every limit
+  keeps its ID; a closed one keeps its date and its evidence.
   `docs/kora-core-state-of-view-v2.md` is the Steps 2 and 3 retrospective and
   `docs/kora-core-state-of-view.md` the Step 1 snapshot, both kept unedited
 - `docs/adr/` — ADR-001 immutable ledger and balance cache · ADR-002 payment lifecycle

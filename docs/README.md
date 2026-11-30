@@ -29,7 +29,7 @@ Where everything is, by what you want to do.
 | Document | Read it to |
 |---|---|
 | [../ROADMAP.md](../ROADMAP.md) | the single roadmap: steps, exit gates, dependencies |
-| [kora-core-state-of-view-v3.md](./kora-core-state-of-view-v3.md) | what holds today and what does not, with the ranked limits L-1 to L-15 |
+| [kora-core-state-of-view-v3.md](./kora-core-state-of-view-v3.md) | what holds today and what does not: the invariants, the decisions and their price, the limits still open, what comes next |
 | [kora-core-state-of-view-v2.md](./kora-core-state-of-view-v2.md) · [kora-core-state-of-view.md](./kora-core-state-of-view.md) | earlier reviews, kept as written |
 | [technical-foundation.md](./technical-foundation.md) | the quality machinery: CI, coverage, static analysis, supply chain — done and to do |
 

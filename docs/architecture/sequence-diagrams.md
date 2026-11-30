@@ -477,7 +477,7 @@ timeout. No row is left in `AUTHORIZED` between two transactions, so today the `
 branch is reached only by a flow that would commit that state — the closed reversal was
 meant to act on one — and a record whose transaction is gone takes the last branch. The
 record's role, its gaps and the options studied are in the
-[state of view v3, §9.10](../kora-core-state-of-view-v3.md#910-the-authorization-record-and-what-kora-knows-of-a-provider-operation).
+[state of view v3, §5](../kora-core-state-of-view-v3.md#5-what-kora-knows-of-a-provider-operation).
 
 ## 8. Reading the diagrams
 
