@@ -88,6 +88,9 @@ print_urls() {
 start_monitoring() {
   info "Vérification des containers de monitoring…"
 
+  info "Arrêt de SonarQube pendant la campagne (redémarrage : docker compose up -d)…"
+  docker compose --project-directory "${ROOT_DIR}" stop sonarqube sonarqube-db > /dev/null 2>&1 || true
+
   local running
   running=$(docker compose --project-directory "${ROOT_DIR}" ps --services --filter status=running 2>/dev/null || true)
 
