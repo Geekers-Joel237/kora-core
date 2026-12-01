@@ -1,0 +1,25 @@
+def dotEnv = file('.env')
+def fromDotEnv = { String key ->
+    if (!dotEnv.isFile()) return null
+    def line = dotEnv.readLines('UTF-8').find { it.trim().startsWith("${key}=") }
+    def value = line?.substring(line.indexOf('=') + 1)?.trim()
+    value ?: null
+}
+def setting = { String key -> System.getenv(key) ?: fromDotEnv(key) }
+
+sonar {
+    properties {
+        property 'sonar.projectKey', 'kora-core'
+        property 'sonar.projectName', 'kora-core'
+        property 'sonar.host.url', setting('SONAR_HOST_URL') ?: 'http://localhost:9000'
+        def token = setting('SONAR_TOKEN')
+        if (token) property 'sonar.token', token
+        property 'sonar.coverage.jacoco.xmlReportPaths',
+                layout.buildDirectory.file('reports/jacoco/test/jacocoTestReport.xml').get().asFile.path
+        property 'sonar.coverage.exclusions', '**/KoraCoreApplication.java'
+    }
+}
+
+tasks.named('sonar') {
+    dependsOn tasks.named('jacocoTestReport')
+}

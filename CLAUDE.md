@@ -22,7 +22,12 @@ MoMo, card — and each one is a configurable stub, not a real provider.
 ./gradlew unitTest  # the unit level alone, no Docker
 ./gradlew test --tests "com.geekersjoel237.koracore.payment.unit.*"    # one pyramid level
 ./gradlew bootRun   # :8081; reads .env directly. Services come from COMPOSE_PROFILES
+./gradlew sonar     # full suite + JaCoCo, then analysis on the SonarQube of the Compose stack
 ```
+
+SonarQube runs in the Compose stack in development and production, never during a load test:
+`perf/*-run.sh` stop it. It is not in CI yet. `gradle/sonar.gradle` reads `SONAR_HOST_URL`
+and `SONAR_TOKEN` from the environment, else from `.env` (`docs/development/local-setup.md` §10).
 
 Coverage floors live in `config/coverage-floors.properties`, a ratchet: the build fails below
 one and prints the new value above it (`gradle/coverage.gradle`, `docs/development/testing.md` §4).

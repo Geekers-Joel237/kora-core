@@ -15,6 +15,7 @@ the containers, the Spring profiles and the IDE. For the tests, see
 7. [When a variable is missing](#7-when-a-variable-is-missing)
 8. [Running the application](#8-running-the-application)
 9. [Running from an IDE](#9-running-from-an-ide)
+10. [Code quality: SonarQube](#10-code-quality-sonarqube)
 
 ---
 
@@ -70,15 +71,16 @@ docker compose up -d
 Or press **Run** in your IDE and skip this step: the `dev` profile lets Spring bring the
 same stack up itself ([§9](#9-running-from-an-ide)).
 
-That starts **two** containers: PostgreSQL and MailDev. MailDev is not optional in
-development — registration and login send an OTP by mail, so without it those flows fail
-and `/actuator/health` reports `mail` as DOWN.
+That starts **four** containers: PostgreSQL, MailDev, SonarQube and SonarQube's own
+database. MailDev is not optional in development — registration and login send an OTP by
+mail, so without it those flows fail and `/actuator/health` reports `mail` as DOWN.
+SonarQube runs in development and production alike ([§10](#10-code-quality-sonarqube)).
 
 Everything else is an opt-in **Compose profile**, off by default:
 
 | Profile | Services | When |
 |---|---|---|
-| *(none)* | postgres, maildev | always, in development |
+| *(none)* | postgres, maildev, sonarqube, sonarqube-db | always, in development |
 | `tooling` | pgadmin | when you want a database GUI |
 | `observability` | influxdb, grafana | load-test campaigns only |
 
@@ -128,7 +130,7 @@ you add on top of `dev`. The reasoning is in [ADR-006](../adr/ADR-006-compose-to
 
 | File | Loaded | Answers | Holds | Never holds |
 |---|---|---|---|---|
-| `docker-compose.yml` | always | *What does the application need to exist at all?* | postgres: image and tag, `environment`, `healthcheck`, named volume, network | `ports`, `restart`, `container_name`, host bind mounts, any service only some environments run |
+| `docker-compose.yml` | always | *What does every environment run?* | postgres, sonarqube and sonarqube-db: image and tag, `environment`, `healthcheck`, named volumes, network | `ports`, `restart`, `container_name`, host bind mounts, any service only some environments run |
 | `docker-compose.override.yml` | automatically, unless `-f` is used | *How do I run it on my machine?* | loopback port bindings, `container_name`, `restart: "no"`, and the development-only services — maildev, pgadmin, influxdb, grafana | anything a server would need |
 | `docker-compose.prod.yml` | only when named with `-f` | *How does it run on a server?* | loopback binding, `restart: unless-stopped`, `shm_size`, `stop_grace_period`, log rotation | any secret |
 
@@ -357,3 +359,54 @@ either:
 
 Tests need even less. `@ActiveProfiles("test")` is self-contained, so running a test class
 from the IDE works on a clean clone with no `.env` at all.
+
+## 10. Code quality: SonarQube
+
+SonarQube runs in development and in production, in the Compose stack, with no profile to
+enable. It is not in CI yet. Two containers:
+
+| Service | What it is | Holds |
+|---|---|---|
+| `sonarqube` | the server: receives an analysis, computes issues, duplication and coverage, applies the quality gate, serves the UI | nothing durable but its Elasticsearch index and plugins, in named volumes |
+| `sonarqube-db` | its own PostgreSQL | the history of analyses, issues and their status, rule profiles, users, tokens |
+
+Its own database, never the application's: the embedded H2 is for evaluation only and cannot be
+upgraded, and Kora's database is the money, with roles no tool should share.
+`-Dnode.store.allow_mmap=false` spares the host the `vm.max_map_count` setting Elasticsearch
+otherwise demands.
+
+**Never during a load test.** `perf/*-run.sh` stop `sonarqube` and `sonarqube-db` before a
+campaign, so they take no CPU from the measure. `docker compose up -d` brings them back.
+
+**First start.** About a minute to `healthy`. Open http://localhost:9000, log in as
+`admin` / `admin`, set the new password SonarQube demands, then generate a token in
+*My Account > Security* (type *Global Analysis*) and put it in `.env`:
+
+```bash
+SONAR_TOKEN=squ_...
+```
+
+**Analyse.**
+
+```bash
+./gradlew sonar
+```
+
+It runs the full suite and the JaCoCo report first, then sends the analysis; the coverage
+SonarQube shows is JaCoCo's. `gradle/sonar.gradle` reads `SONAR_HOST_URL` and `SONAR_TOKEN`
+from the environment, else from `.env`, so nothing is exported by hand. The project key is
+`kora-core`.
+
+**Starting from the IDE.** Spring runs `docker compose up --detach --wait`, so when the stack is
+down it waits for SonarQube too: measured 64 s instead of 12 s for postgres and maildev alone.
+When the stack is already up, Spring starts nothing and waits for nothing.
+
+**Git maintenance.** Git 2.55 maintains a repository with a geometric strategy that writes
+`.git/objects/pack/multi-pack-index`, and the scanner's JGit misreads it: the analysis fails on
+`MissingObjectException: Missing blob`, while git itself is fine. Keep the classic strategy in
+this clone:
+
+```bash
+git config --local maintenance.strategy gc
+rm -f .git/objects/pack/multi-pack-index
+```

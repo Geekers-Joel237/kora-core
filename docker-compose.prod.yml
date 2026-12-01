@@ -27,3 +27,26 @@ services:
       options:
         max-size: '10m'
         max-file: '3'
+
+  # SonarQube runs in development and production, never during a load-test
+  # campaign: perf/*-run.sh stop it, so it takes no CPU from the measure.
+  sonarqube-db:
+    container_name: kora-sonarqube-db
+    restart: unless-stopped
+    stop_grace_period: 60s
+    logging:
+      driver: 'json-file'
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  sonarqube:
+    container_name: kora-sonarqube
+    ports:
+      - '127.0.0.1:${SONAR_PORT}:9000'
+    restart: unless-stopped
+    logging:
+      driver: 'json-file'
+      options:
+        max-size: '10m'
+        max-file: '3'
