@@ -111,7 +111,7 @@ A throwaway PR that sets `POSTGRES_PASSWORD=postgres` in `.env.example`, or a se
       the runner. Done by `setup-gradle` itself, whose `validate-wrappers` is on by default.
 - [x] `actions/setup-java` with Temurin 21 (see item 15 for 25), `gradle/actions/setup-gradle`
       with the cache read-only on PRs and read-write on `develop`.
-- [ ] Gradle **configuration cache** and **build cache** on, `--no-daemon` off (the action
+- [x] Gradle **configuration cache** and **build cache** on, `--no-daemon` off (the action
       manages it), `org.gradle.caching=true` in `gradle.properties`.
 - [ ] Unit, integration and e2e as **separate tasks and separate check runs** (item 5), unit
       first: a red unit test answers in about 30 s instead of 2 min 44 s.
