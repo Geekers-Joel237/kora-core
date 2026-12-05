@@ -20,6 +20,20 @@ Runs on every pull request into `develop` or `main`, and on every push to them.
 On failure, the test reports and any `*.received.json` are kept for 7 days as the
 `test-reports` artifact.
 
+Whatever the outcome, a second job, **Discord notification**, posts it to the team channel: passed,
+failed or cancelled, the pull request or the push, the branch, the commit, the author and a link to
+the run. It is plain `curl` and `jq`, no third-party action. The pull request title and the branch
+name are untrusted: they reach the script through `env:` and are JSON-encoded by `jq`, never
+interpolated, and `allowed_mentions` is empty, so a title reading `@everyone` pings nobody. A
+Discord outage gives a warning, never a red pipeline; without the secret, nothing is sent.
+
+**Setting up Discord**, once:
+
+1. In the Discord server, *Server Settings > Integrations > Webhooks > New Webhook*; name it
+   *Kora CI*, choose the channel, *Copy Webhook URL*.
+2. Store the URL as the repository secret `DISCORD_WEBHOOK_URL`. Whoever holds it can post in
+   the channel: never in a file, revoke it in Discord if it leaks.
+
 Pinned and least-privileged: every action by commit SHA with its version in a comment, the
 workflow token with no permission at the top and `contents: read` for the job, the checkout
 without persisted credentials. `actionlint` and `zizmor --persona=auditor` report nothing on it:

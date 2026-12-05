@@ -90,3 +90,70 @@ jobs:
             build/test-results/
             src/test/resources/contracts/**/*.received.json
           retention-days: 7
+
+  notify:
+    name: Discord notification
+    needs: build
+    if: >-
+      always() &&
+      (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Post the result to Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RESULT: ${{ needs.build.result }}
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+          BASE_REF: ${{ github.base_ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          ACTOR: ${{ github.actor }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            echo "No DISCORD_WEBHOOK_URL secret: nothing sent."
+            exit 0
+          fi
+          case "$RESULT" in
+            success)   color=3066993;  title="✅ API CI passed" ;;
+            failure)   color=15158332; title="❌ API CI failed" ;;
+            cancelled) color=9807270;  title="⏹️ API CI cancelled" ;;
+            *)         color=15105570; title="⚠️ API CI: $RESULT" ;;
+          esac
+          if [ "$EVENT" = "pull_request" ]; then
+            subject="Pull request #$PR_NUMBER — $PR_TITLE"
+            branch="$HEAD_REF → $BASE_REF"
+          else
+            subject="Push"
+            branch="$HEAD_REF"
+          fi
+          payload=$(jq -n \
+            --arg title "$title" --arg url "$RUN_URL" --argjson color "$color" \
+            --arg subject "$subject" --arg branch "$branch" --arg sha "${COMMIT_SHA:0:7}" \
+            --arg actor "$ACTOR" --arg repository "$REPOSITORY" \
+            '{
+              username: "Kora CI",
+              allowed_mentions: { parse: [] },
+              embeds: [{
+                title: $title, url: $url, color: $color, description: $subject,
+                fields: [
+                  { name: "Branch", value: $branch, inline: true },
+                  { name: "Commit", value: $sha, inline: true },
+                  { name: "By", value: $actor, inline: true }
+                ],
+                footer: { text: $repository }
+              }]
+            }')
+          curl --fail --silent --show-error --max-time 10 \
+            -H "Content-Type: application/json" -d "$payload" "$DISCORD_WEBHOOK_URL" \
+            || echo "::warning::Discord did not accept the notification."
