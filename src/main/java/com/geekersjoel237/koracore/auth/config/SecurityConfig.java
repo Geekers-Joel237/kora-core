@@ -56,7 +56,7 @@ public class SecurityConfig {
     public UserDetailsService userDetailsService() {
         return username -> {
             throw new UsernameNotFoundException(
-                    "Kora has no username/password authentication — use the JWT flow");
+                    "Unsupported authentication mechanism");
         };
     }
 }

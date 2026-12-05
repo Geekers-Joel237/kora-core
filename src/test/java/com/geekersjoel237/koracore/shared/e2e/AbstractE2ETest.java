@@ -23,7 +23,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.client.NoOpResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 import com.geekersjoel237.koracore.shared.integration.persistence.KoraPostgres;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import java.util.Date;
 import java.nio.charset.StandardCharsets;
 import com.geekersjoel237.koracore.auth.domain.model.Customer;
@@ -51,7 +51,7 @@ public abstract class AbstractE2ETest {
 
     protected static final Id SYSTEM_PROVIDER_ID = new Id("provider-system-001");
 
-    static final PostgreSQLContainer<?> POSTGRES;
+    static final PostgreSQLContainer POSTGRES;
 
     static {
         POSTGRES = KoraPostgres.start();

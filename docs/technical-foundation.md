@@ -112,7 +112,7 @@ A throwaway PR that sets `POSTGRES_PASSWORD=postgres` in `.env.example`, or a se
       the runner. Done by `setup-gradle` itself, whose `validate-wrappers` is on by default.
 - [x] `actions/setup-java` with Temurin 21 (see item 15 for 25), `gradle/actions/setup-gradle`
       with the cache read-only on PRs and read-write on `develop`.
-- [ ] Gradle **configuration cache** and **build cache** on, `--no-daemon` off (the action
+- [x] Gradle **configuration cache** and **build cache** on, `--no-daemon` off (the action
       manages it), `org.gradle.caching=true` in `gradle.properties`.
 - [ ] Unit, integration and e2e as **separate tasks and separate check runs** (item 5), unit
       first: a red unit test answers in about 30 s instead of 2 min 44 s.
@@ -147,10 +147,12 @@ and a `mobile/**`-only PR shows this check green, not pending.
 
 - [ ] **Spring Boot 4.0.3 → 4.0.8**: closes the jackson-databind 2.20.2 CVEs (8.1); the
       dependency scan of item 7 fails without it.
-- [ ] **Testcontainers 1.20.4 → the version the Boot BOM manages** (2.0.3 in the 4.0.1 BOM):
+- [x] **Testcontainers 1.20.4 → the version the Boot BOM manages** (2.0.3 in the 4.0.1 BOM):
       `build.gradle` pins 1.20.4 by hand, against the BOM. Testcontainers 2 renamed its
       modules (`testcontainers-postgresql`, `testcontainers-junit-jupiter`); drop the explicit
-      versions and let the BOM decide.
+      versions and let the BOM decide. Done 2026-12-05: the core already resolved to 2.0.3 under
+      the 1.20.4 modules, an unsupported mix; every module is 2.0.3 now, and
+      `org.testcontainers.postgresql.PostgreSQLContainer` replaces the deprecated class.
 - [ ] Gradle **version catalog** (`gradle/libs.versions.toml`): one place for every version.
 
 ### 5. Branch protection — GitHub rulesets, applied last in P0

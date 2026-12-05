@@ -36,7 +36,7 @@ exist. Load tests: `perf/*.js`, run via `perf/*-run.sh`.
 
 ## 3. Stack
 
-Java 21 · Spring Boot 4.0.3 · PostgreSQL + Flyway · springdoc-openapi 3.0.1 · jjwt 0.12.6 · Lombok · MapStruct 1.6.3 (+ `lombok-mapstruct-binding`) · JUnit 5 + Testcontainers 1.20.4 · JaCoCo 0.8.13.
+Java 21 · Spring Boot 4.0.3 · PostgreSQL + Flyway · springdoc-openapi 3.0.1 · jjwt 0.12.6 · Lombok · MapStruct 1.6.3 (+ `lombok-mapstruct-binding`) · JUnit 5 + Testcontainers 2.0.3, from the Boot BOM · JaCoCo 0.8.13.
 Starters: webmvc, data-jpa, data-jdbc, security, validation, mail, actuator, flyway.
 Test starters: test, testcontainers, webmvc-test and security-test — the web slice of the contract level.
 
@@ -274,7 +274,7 @@ build rule; `docs/development/testing.md` §2 shows the shape.
   adapters in `<module>/unit/doubles/`. No `@SpringBootTest`, no container, asserted.
 - **Integration** — extends `AbstractRepositoryTest`: `@SpringBootTest` +
   `@Transactional` + `@ActiveProfiles("test")` + `@Import(TestMailConfig.class)`, with
-  a static `PostgreSQLContainer<>("postgres:16-alpine")` started by `KoraPostgres`, which
+  a static `PostgreSQLContainer` started by `KoraPostgres` on the image `docker-compose.yml` declares, which
   runs the production role script and wires the datasource as `kora_app` and Flyway as
   `kora_migration` via `@DynamicPropertySource`. A test that must act as the owner — the
   append-only trigger, an injected failure, the e2e `TRUNCATE` — asks `KoraPostgres` for
