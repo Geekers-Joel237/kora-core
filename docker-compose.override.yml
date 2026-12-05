@@ -81,23 +81,6 @@ services:
     restart: "no"
     networks: [ kora ]
 
-  # --- always on: code quality -----------------------------------------------
-  # SonarQube runs in every environment; its service is in the base file.
-  # Analyse with `./gradlew sonar` once a token is in .env.
-  sonarqube-db:
-    container_name: kora-sonarqube-db
-    # Same reason as postgres: Spring's Compose integration would otherwise turn
-    # this database into the application's datasource.
-    labels:
-      org.springframework.boot.ignore: "true"
-    restart: "no"
-
-  sonarqube:
-    container_name: kora-sonarqube
-    ports:
-      - '127.0.0.1:${SONAR_PORT}:9000'
-    restart: "no"
-
   # --- profile: tooling ------------------------------------------------------
   # Database GUI. Off by default: gunicorn needs about a minute to answer, which
   # is most of the gap between a 17 s and a 127 s `up`.

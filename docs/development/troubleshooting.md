@@ -15,8 +15,6 @@ The failures people actually hit, and what fixes each.
 | Testcontainers fails to start | Docker is not running, or the user cannot reach its socket | `docker run --rm hello-world`; restart Docker Desktop if it fails |
 | A `*.received.json` appears under `src/test/resources/contracts/` | the HTTP boundary changed | review it — [testing.md §5](./testing.md#5-the-api-contract) |
 | The build fails on `verifyCoverage` | a change left code untested | the message names the key — [testing.md §4](./testing.md#4-the-coverage-gate) |
-| `./gradlew sonar` fails with `MissingObjectException: Missing blob …` | git maintenance wrote a `multi-pack-index`, which the scanner's JGit misreads; git itself is fine | `rm .git/objects/pack/multi-pack-index`, then `git config --local maintenance.strategy gc` so it does not come back — [local-setup.md §10](./local-setup.md#10-code-quality-sonarqube) |
-| `./gradlew sonar` answers 401 or "Not authorized" | no `SONAR_TOKEN`, or a revoked one | generate one in SonarQube, put it in `.env` — [local-setup.md §10](./local-setup.md#10-code-quality-sonarqube) |
 
 ## Checking the health in detail
 

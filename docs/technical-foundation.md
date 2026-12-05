@@ -103,27 +103,27 @@ A throwaway PR that sets `POSTGRES_PASSWORD=postgres` in `.env.example`, or a se
 
 ### 2. API pipeline — `.github/workflows/api-ci.yml`
 
-- [ ] Triggers: every PR, every push to `develop` and `main`.
-- [ ] **Path filter inside the job**, not in `on.paths`: a required check filtered at the
+- [x] Triggers: every PR, every push to `develop` and `main`.
+- [x] **Path filter inside the job**, not in `on.paths`: a required check filtered at the
       trigger never reports on a PR that touches only `mobile/**` and blocks it forever as
       "Expected". The job runs, sees no API change, and reports success in seconds.
-- [ ] `gradle/actions/wrapper-validation` first: a tampered `gradle-wrapper.jar` would run
-      arbitrary code on the runner.
-- [ ] `actions/setup-java` with Temurin 21 (see item 15 for 25), `gradle/actions/setup-gradle`
+- [x] Wrapper validation first: a tampered `gradle-wrapper.jar` would run arbitrary code on
+      the runner. Done by `setup-gradle` itself, whose `validate-wrappers` is on by default.
+- [x] `actions/setup-java` with Temurin 21 (see item 15 for 25), `gradle/actions/setup-gradle`
       with the cache read-only on PRs and read-write on `develop`.
 - [ ] Gradle **configuration cache** and **build cache** on, `--no-daemon` off (the action
       manages it), `org.gradle.caching=true` in `gradle.properties`.
 - [ ] Unit, integration and e2e as **separate tasks and separate check runs** (item 5), unit
       first: a red unit test answers in about 30 s instead of 2 min 44 s.
-- [ ] Testcontainers on the GitHub-hosted Ubuntu runner (Docker is present); container reuse
+- [x] Testcontainers on the GitHub-hosted Ubuntu runner (Docker is present); container reuse
       off in CI; one PostgreSQL per JVM through `KoraPostgres`, as today.
 - [ ] JUnit XML published as check annotations, so a failure points at the line in the PR.
-- [ ] **No test retry.** A flaky test is a defect with a backlog item, never re-run until
+- [x] **No test retry.** A flaky test is a defect with a backlog item, never re-run until
       green: in a ledger, flakiness is usually a race.
-- [ ] Every third-party action pinned by full commit SHA, with the version in a comment.
-- [ ] `step-security/harden-runner` in audit mode first, then `egress-policy: block` with the
+- [x] Every third-party action pinned by full commit SHA, with the version in a comment.
+- [ ] `step-security/harden-runner` in audit mode first — **in place** — then `egress-policy: block` with the
       allow-list it observed: a compromised dependency cannot exfiltrate from the runner.
-- [ ] `concurrency` group per ref, `cancel-in-progress` on PRs only.
+- [x] `concurrency` group per ref, `cancel-in-progress` on PRs only.
 
 *Done when* a red test, a red architecture test and a tampered wrapper each block the merge,
 and a `mobile/**`-only PR shows this check green, not pending.
@@ -201,7 +201,8 @@ the admin too, and an unsigned commit cannot merge.
 - [x] Exclusions: `KoraCoreApplication` and the classes MapStruct generates (`*MapperImpl`),
       whose null checks are not ours and halved the adapters' branch figure. `config/` and
       the handwritten `adapters/` are measured.
-- [ ] XML reports for Sonar; HTML as a CI artifact. Both are produced locally; no CI yet.
+- [ ] XML reports for Sonar — **read by SonarQube Cloud** (`gradle/sonar.gradle`); HTML as a CI
+      artifact — not yet: a failed run keeps the test reports, not the coverage.
 
 ### 7. Close the gaps the measure revealed
 
@@ -252,8 +253,10 @@ the admin too, and an unsigned commit cannot merge.
       `security-extended` query suite, on PRs and weekly. Results gate the merge on new
       high or critical alerts.
 - [ ] **SonarQube Cloud** (free for public repositories). A maintainer creates the
-      organisation and the token, stored as the `SONAR_TOKEN` secret.
-- [ ] Two Sonar projects, one per product, each reading its own coverage (JaCoCo XML, Jest
+      organisation and the token, stored as the `SONAR_TOKEN` secret. The scanner side and
+      `api-ci.yml` are in place (ADR-010); the OSS plan, MIT licence, brings custom gates and
+      pull request analysis on `develop`. Steps: `docs/development/ci.md` §2.
+- [ ] Two Sonar projects, one per product — the API's key is `Geekers-Joel237_kora-core` — each reading its own coverage (JaCoCo XML, Jest
       lcov).
 - [ ] Quality gate on new code: coverage ≥ 90 %, 0 bugs, 0 vulnerabilities, 0 unreviewed
       hotspots, duplication < 3 %, maintainability A, cognitive complexity ≤ 15 per method.

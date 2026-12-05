@@ -4,7 +4,7 @@ jacoco {
     toolVersion = '0.8.13'
 }
 
-def coverageExclusions = [
+ext.coverageExclusions = [
         'com/geekersjoel237/koracore/KoraCoreApplication.class',
         '**/*MapperImpl.class'
 ]
