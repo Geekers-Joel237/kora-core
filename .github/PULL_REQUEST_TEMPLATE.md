@@ -1,3 +1,6 @@
+> **This repository is public.** Synthetic data only: no `.env` value, token, OTP, real phone
+> number, email or customer data — in the diff, the description, a screenshot or a log.
+
 ## What
 
 <!-- What the change does, in a few lines. -->

@@ -56,20 +56,31 @@ KORA Core follows **Git Flow**.
 
 | Branch | From | Into | For |
 |---|---|---|---|
-| `main` | — | — | the released state; merges only, every merge tagged |
+| `main` | — | — | the released state; merges only, every merge tagged `api/vX.Y.Z` or `mobile/vX.Y.Z` |
 | `develop` | — | — | integration; the target of every pull request, always green |
 | `feature/<scope>-<description>` | `develop` | `develop` | a feature or a refactoring |
 | `fix/<description>` | `develop` | `develop` | a bug found before release |
-| `release/v<major>.<minor>` | `develop` | `main` and `develop` | stabilisation: fixes, docs and version bumps only |
+| `release/api-v<major>.<minor>`, `release/mobile-v<major>.<minor>` | `develop` | `main` and `develop` | stabilisation of one product: fixes, docs and version bumps only |
 | `hotfix/<description>` | `main` | `main` and `develop` | a production incident, never a feature in disguise |
 
 Examples: `feature/payment-method-providers`, `fix/transfer-deadlock-lock-ordering`.
 
+A `<scope>-<description>` or `<description>` is lower-case kebab-case.
+
 **Rules**: never commit to `develop` or `main` directly; never force-push either; keep a
 branch short-lived and a pull request small.
 
-**Versions** follow `vMAJOR.MINOR.PATCH`: `MINOR` when a roadmap step completes, `PATCH` for a
-fix, `MAJOR` for a breaking architecture change such as the first service extraction.
+**Enforced, not remembered.** The *Git Flow* workflow refuses a pull request whose branch name
+does not match its base, whose commits are not Conventional Commits, or that changes `.github/`
+without the label `guardrail-change`. The rulesets of `develop` and `main` refuse a direct push,
+a force-push, a deletion and any merge but a merge commit; a pull request merges only once
+every required check is green on a branch up to date with its base. Nobody bypasses them, the
+administrator included. Details: [docs/development/ci.md](./docs/development/ci.md) §3.
+
+**Versions** follow `vMAJOR.MINOR.PATCH`, **one line per product**: the API is tagged
+`api/vX.Y.Z`, the mobile app `mobile/vX.Y.Z`, so one ships without the other. For the API,
+`MINOR` when a roadmap step completes, `PATCH` for a fix, `MAJOR` for a breaking architecture
+change such as the first service extraction. Release tags can be neither moved nor deleted.
 
 ## 4. Making a change
 
@@ -128,6 +139,7 @@ KORA Core uses [Conventional Commits](https://www.conventionalcommits.org/):
 | `build` | the build, its gates and dependencies |
 | `chore` | tooling and housekeeping |
 | `adr` | an architecture decision record |
+| `revert` | undoing an earlier commit |
 
 **Scopes** name the concept affected: a module — `payment`, `auth`, `shared` — or a concern —
 `ledger`, `provider`, `persistence`, `rest`, `coverage`, `perf`, `infra`, `mobile`.
