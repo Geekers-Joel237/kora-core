@@ -146,8 +146,76 @@ it by hand when `deploy/kora-deploy.sh` changes.
 After the first release, set the package `kora-core` to **public** (*Packages > kora-core >
 Package settings*): the server pulls it without credentials.
 
-## 8. Not done yet
+## 8. Backups
 
-- **PostgreSQL backups.** The volume is the only copy of the ledger.
+`deploy/kora-backup.sh`, run by systemd timers as `kora-deploy`:
+
+| Timer | When | Does |
+|---|---|---|
+| `kora-backup.timer` | every night, 02:30 | `pg_dump` from the PostgreSQL container into a temporary file, then into **restic**: encrypted with AES-256 on the server, deduplicated, sent to Backblaze B2. Keeps 7 daily, 4 weekly, 12 monthly backups |
+| `kora-backup-verify.timer` | every Sunday, 04:00 | `restic check` on 5 % of the data; restores the latest backup into a throwaway PostgreSQL, the production image with its data in memory; fails unless migrations are recorded and **every transaction of the ledger balances**, debits equal to credits per currency |
+
+A failure, and the weekly result, are posted to Discord when `DISCORD_WEBHOOK_URL` is set in
+`backup.env`. `systemctl list-timers 'kora-*'` and `journalctl -u kora-backup` show the rest.
+
+The dump goes through a file, not a pipe: a `pg_dump` that fails half-way would otherwise leave
+restic storing a truncated backup as a success. Nothing is sent unless `pg_dump` finished.
+
+The worst case loses the day since the last backup. Continuous WAL archiving (WAL-G), which
+narrows it to about a minute and restores to any instant, comes before real volumes (ADR-014).
+
+**Setting it up**, once:
+
+1. On Backblaze, a private bucket and an **application key restricted to that bucket**. In the
+   bucket's lifecycle settings, keep prior versions for 30 days: a deletion from the server
+   stays recoverable.
+2. `/opt/kora/backup.env` from `deploy/backup.env.example`, mode 600, owned by `kora-deploy`.
+   **Store `RESTIC_PASSWORD` in a password manager too**: the backups are unreadable without it,
+   and it is lost with the server.
+3. As root:
+
+   ```bash
+   install -o root -g root -m 755 /opt/kora/deploy/kora-backup.sh /usr/local/bin/kora-backup
+   install -m 644 /opt/kora/deploy/systemd/kora-backup*.{service,timer} /etc/systemd/system/
+   sudo -u kora-deploy kora-backup init
+   systemctl daemon-reload && systemctl enable --now kora-backup.timer kora-backup-verify.timer
+   systemctl start kora-backup.service && systemctl start kora-backup-verify.service
+   ```
+
+   The last two lines prove the chain at once rather than on the first night.
+
+## 9. Restoring after losing the server
+
+1. Prepare a new server (§7). Restore `/opt/kora/.env` and `/opt/kora/backup.env` from the
+   password manager.
+2. Start PostgreSQL alone, on a fresh volume: its init script creates `kora_migration` and
+   `kora_app` from `.env`.
+
+   ```bash
+   C="docker compose --env-file .env --env-file release.env -f docker-compose.yml -f docker-compose.prod.yml"
+   echo "KORA_IMAGE=unused" > release.env
+   $C up -d --wait postgres
+   ```
+
+3. Restore the latest backup — or `restic snapshots` and an earlier ID — **keeping owners and
+   privileges**: they are what keeps `kora_app` from updating or deleting a ledger entry.
+
+   ```bash
+   docker run --rm -i --env-file backup.env restic/restic:0.20.0 \
+     dump --host kora --tag postgres latest kora.dump > /tmp/kora.dump
+   $C exec -T postgres sh -c 'exec pg_restore --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" --exit-on-error' < /tmp/kora.dump
+   rm /tmp/kora.dump
+   ```
+
+4. Deploy the release that was running: *Actions > API release > Run workflow*, on its tag.
+
+Checked on 2026-12-06 against a dump of the development database restored into a fresh
+PostgreSQL initialised by the production role script: `ledger_entries` owned by
+`kora_migration`, `kora_app` holding only `INSERT` and `SELECT` on it, the append-only trigger in
+place, eight migrations recorded.
+
+## 10. Not done yet
+
+- Continuous WAL archiving and point-in-time recovery (WAL-G).
 - Zero-downtime deployment: one instance means about one failed request during a restart.
 - Moving `harden-runner` from audit to block once its observed egress is stable.
