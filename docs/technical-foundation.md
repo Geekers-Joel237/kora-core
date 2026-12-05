@@ -145,8 +145,12 @@ and a `mobile/**`-only PR shows this check green, not pending.
 
 ### 4. Platform versions
 
-- [ ] **Spring Boot 4.0.3 → 4.0.8**: closes the jackson-databind 2.20.2 CVEs (8.1); the
+- [x] **Spring Boot 4.0.3 → 4.0.8**: closes the jackson-databind 2.20.2 CVEs (8.1); the
       dependency scan of item 7 fails without it.
+      Done 2026-12-06 with **4.0.10**: the first Trivy scan of the image found 49 HIGH and
+      CRITICAL vulnerabilities, all in dependencies 4.0.3 manages — Tomcat, Spring Framework and
+      Security, Spring Data, Jackson 2 and 3, Micrometer, pgjdbc. 4.0.10 brings a fixed version of
+      each.
 - [x] **Testcontainers 1.20.4 → the version the Boot BOM manages** (2.0.3 in the 4.0.1 BOM):
       `build.gradle` pins 1.20.4 by hand, against the BOM. Testcontainers 2 renamed its
       modules (`testcontainers-postgresql`, `testcontainers-junit-jupiter`); drop the explicit
