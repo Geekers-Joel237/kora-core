@@ -104,7 +104,7 @@ class ModuleBoundariesTest {
     private static String moduleOfFile(Path file) {
         List<String> parts = new ArrayList<>();
         ROOT.relativize(file).forEach(part -> parts.add(part.toString()));
-        return parts.isEmpty() ? "" : parts.get(0);
+        return parts.isEmpty() ? "" : parts.getFirst();
     }
 
     private static String moduleOf(String importLine) {

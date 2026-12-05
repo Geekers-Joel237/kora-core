@@ -6,15 +6,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeMap;
-import java.util.TreeSet;
+import java.util.*;
 import java.util.stream.Stream;
-
-import static com.geekersjoel237.koracore.shared.contract.ContractSnapshot.read;
 
 public final class OpenApiContracts {
 
@@ -40,13 +33,12 @@ public final class OpenApiContracts {
     }
 
     public static Map<String, Set<String>> observed(Path contracts, JsonNode specification) {
-        List<String> templates = new ArrayList<>();
-        specification.get("paths").propertyNames().forEach(templates::add);
+        List<String> templates = new ArrayList<>(specification.get("paths").propertyNames());
         Map<String, Set<String>> responses = new TreeMap<>();
         try (Stream<Path> files = Files.walk(contracts)) {
             files.filter(file -> file.toString().endsWith(".json"))
                     .filter(file -> !file.toString().endsWith(".received.json"))
-                    .map(file -> read(file))
+                    .map(ContractSnapshot::read)
                     .forEach(contract -> responses
                             .computeIfAbsent(declaredOperation(contract.get("operation").asString(), templates), k -> new TreeSet<>())
                             .add(contract.get("status").asInt() + " " + contract.get("contentType").asString()));
