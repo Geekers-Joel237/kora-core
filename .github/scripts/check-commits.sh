@@ -3,7 +3,14 @@ set -eu
 
 pattern='^(feat|fix|refactor|test|docs|perf|build|chore|adr|revert)(\([a-z0-9-]+\))?!?: .+'
 
-bad=$(git log --no-merges --format='%h %s' "$1..$2" | while IFS= read -r line; do
+if [ -n "${3:-}" ]; then
+  commits=$(git log --no-merges --format='%h %s' "$1..$2" --not "$3")
+else
+  commits=$(git log --no-merges --format='%h %s' "$1..$2")
+fi
+
+bad=$(printf '%s\n' "$commits" | while IFS= read -r line; do
+  [ -n "$line" ] || continue
   printf '%s\n' "${line#* }" | grep -Eq "$pattern" || printf '%s\n' "$line"
 done)
 

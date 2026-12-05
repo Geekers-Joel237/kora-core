@@ -114,7 +114,7 @@ change. Four jobs, each a required check:
 | Check | Fails when |
 |---|---|
 | **Branch and base** | the branch name does not match its base: into `develop`, `feature/`, `fix/`, `hotfix/` or a release; into `main`, `hotfix/` or `release/(api\|mobile)-v<major>.<minor>` only |
-| **Commit messages** | a commit of the pull request — `git log --no-merges <base>..<head>`, never the whole history — is not a Conventional Commit of `CONTRIBUTING.md` §6 |
+| **Commit messages** | a commit of the pull request — `git log --no-merges <base>..<head>`, never the whole history — is not a Conventional Commit of `CONTRIBUTING.md` §6. Into `main`, commits already on `develop` are left out: a release is judged on its own commits, not on the history it carries |
 | **Guardrail label** | the pull request changes `.github/` without the label `guardrail-change`: it cannot quietly weaken the rules it is judged by |
 | **Workflow lint** | `.github/` changed and `actionlint` or `zizmor --persona=auditor` reports anything; both run as images pinned by digest |
 

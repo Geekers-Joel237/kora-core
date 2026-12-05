@@ -57,7 +57,13 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: sh .github/scripts/check-commits.sh "$BASE_SHA" "$HEAD_SHA"
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$BASE_REF" = "main" ]; then
+            sh .github/scripts/check-commits.sh "$BASE_SHA" "$HEAD_SHA" origin/develop
+          else
+            sh .github/scripts/check-commits.sh "$BASE_SHA" "$HEAD_SHA"
+          fi
 
   guardrail:
     name: Guardrail label
