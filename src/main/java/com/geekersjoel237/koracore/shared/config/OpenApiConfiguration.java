@@ -5,6 +5,7 @@ import com.geekersjoel237.koracore.shared.adapters.in.rest.CorrelationId;
 import com.geekersjoel237.koracore.shared.adapters.in.rest.exception.ProblemDetails;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.headers.Header;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.ArraySchema;
@@ -39,7 +40,7 @@ public class OpenApiConfiguration {
         return openApi -> {
             if (openApi.getPaths() == null) return;
             openApi.getPaths().values().stream()
-                    .map(path -> path.getPost())
+                    .map(PathItem::getPost)
                     .filter(post -> post != null && post.getResponses() != null)
                     .flatMap(post -> post.getResponses().values().stream())
                     .forEach(response -> response.addHeaderObject(CorrelationId.HEADER, new Header()

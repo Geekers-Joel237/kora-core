@@ -36,11 +36,11 @@ import com.geekersjoel237.koracore.auth.adapters.in.rest.api.verifyOtp.VerifyOtp
 
 /**
  * Base class for all E2E tests.
- *
+ * <p>
  * Starts a real HTTP server (RANDOM_PORT) backed by a shared PostgreSQL Testcontainer.
  * Each test gets a clean database via TRUNCATE in @BeforeEach — no @Transactional rollback
  * since requests go through HTTP.
- *
+ * <p>
  * Uses RestTemplate with a lenient error handler (never throws on 4xx/5xx) so tests
  * can assert on error status codes without catching exceptions.
  */

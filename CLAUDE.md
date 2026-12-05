@@ -22,12 +22,11 @@ MoMo, card — and each one is a configurable stub, not a real provider.
 ./gradlew unitTest  # the unit level alone, no Docker
 ./gradlew test --tests "com.geekersjoel237.koracore.payment.unit.*"    # one pyramid level
 ./gradlew bootRun   # :8081; reads .env directly. Services come from COMPOSE_PROFILES
-./gradlew sonar     # full suite + JaCoCo, then analysis on the SonarQube of the Compose stack
+./gradlew sonar     # CI only: analysis on SonarQube Cloud, fails when the quality gate fails
 ```
 
-SonarQube runs in the Compose stack in development and production, never during a load test:
-`perf/*-run.sh` stop it. It is not in CI yet. `gradle/sonar.gradle` reads `SONAR_HOST_URL`
-and `SONAR_TOKEN` from the environment, else from `.env` (`docs/development/local-setup.md` §10).
+CI is `.github/workflows/api-ci.yml`: `unitTest`, `build`, then `sonar` against SonarQube Cloud with
+the `SONAR_TOKEN` secret (ADR-010, `docs/development/ci.md`). No SonarQube runs in the Compose stack.
 
 Coverage floors live in `config/coverage-floors.properties`, a ratchet: the build fails below
 one and prints the new value above it (`gradle/coverage.gradle`, `docs/development/testing.md` §4).
@@ -369,7 +368,7 @@ Deliberate and tracked. Do not raise them on a PR.
 - `docs/README.md` — the map of every document
 - `docs/engineering-standards.md` — principles, definition of done, testing strategy, DDD/SOLID rules, project conventions
 - `CONTRIBUTING.md` — the contribution workflow: Git Flow, Conventional Commits, gates, pull request checklist
-- `docs/development/` — `local-setup.md` (environment, Compose, profiles, configuration assignment), `testing.md` (levels, how a test is written, coverage gate, API contract), `database.md` (migration naming, enum constraints, roles), `troubleshooting.md`; configuration assignment and migration naming are both test-enforced
+- `docs/development/` — `local-setup.md` (environment, Compose, profiles, configuration assignment), `testing.md` (levels, how a test is written, coverage gate, API contract), `database.md` (migration naming, enum constraints, roles), `ci.md` (the pipeline, SonarQube Cloud), `troubleshooting.md`; configuration assignment and migration naming are both test-enforced
 - `SECURITY.md` — vulnerability reporting, through GitHub private reporting
 - `docs/problems.md` — the catalog of error codes: one entry per `code()`, each the target of a problem's `type`
 - `docs/kora-core-state-of-view-v3.md` — the current state at `f0a1292`, rewritten
@@ -381,7 +380,8 @@ Deliberate and tracked. Do not raise them on a PR.
 - `docs/adr/` — ADR-001 immutable ledger and balance cache · ADR-002 payment lifecycle
   and locking · ADR-003 single-call payment API · ADR-004 micro-transaction model ·
   ADR-005 load-test calibration · ADR-006 compose topology ·
-  ADR-007 hexagonal before modular · ADR-008 funds holds
+  ADR-007 hexagonal before modular · ADR-008 funds holds · ADR-009 single roadmap ·
+  ADR-010 SonarQube Cloud, analysed in CI
 - `src/main/resources/db/migration/` — `V202605270702__initial_schema.sql` creates the
   whole schema; `V202609051542__rename_ledger_vocabulary.sql` renames `operations` to
   `ledger_entries` and `from_id`/`to_id` to `from_account_id`/`to_account_id`;

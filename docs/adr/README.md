@@ -15,6 +15,7 @@ that changes gets a new record that supersedes the old one.
 | [007](./ADR-007-hexagonal-before-modular.md) | Hexagonal before modular; the transaction boundary is not a Unit of Work | 2026-09-06 | Accepted |
 | [008](./ADR-008-funds-holds.md) | Funds holds for debits awaiting the provider | 2026-10-17 | Accepted, implemented |
 | [009](./ADR-009-single-roadmap.md) | One roadmap, extended append-only; where Go, Scala and AI enter | 2026-11-09 | Accepted |
+| [010](./ADR-010-sonarqube-cloud.md) | Code quality in SonarQube Cloud, analysed in CI; no SonarQube in the Compose stack | 2026-12-05 | Accepted |
 
 ADR-005 and ADR-006 are written in French, the others in English.
 

@@ -23,7 +23,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.math.BigDecimal;
 import com.geekersjoel237.koracore.shared.domain.vo.Pin;
 import com.geekersjoel237.koracore.shared.integration.persistence.AbstractRepositoryTest;
-import com.geekersjoel237.koracore.payment.config.DataInitializer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
