@@ -20,6 +20,14 @@ Runs on every pull request into `develop` or `main`, and on every push to them.
 A failed test is printed in the log of the step that ran it, with its class, its name and its
 message: `testLogging` in `build.gradle`, the same output as on a workstation.
 
+Dependencies come from Google's mirror of Maven Central,
+`maven-central.storage-download.googleapis.com`, declared before `mavenCentral()` in
+`build.gradle`. Maven Central limits downloads per IP address, and GitHub-hosted runners share
+theirs: a run with a cold cache was refused with `429 Too Many Requests`. The mirror serves the
+same artifacts; Maven Central stays as the fallback for anything the mirror does not hold yet.
+That the files are the right ones is for dependency verification to prove, whatever the source
+(`technical-foundation.md` §9).
+
 On failure, the test reports and any `*.received.json` are kept for 7 days as the
 `test-reports` artifact.
 

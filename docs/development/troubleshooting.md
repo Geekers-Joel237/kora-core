@@ -15,6 +15,7 @@ The failures people actually hit, and what fixes each.
 | Testcontainers fails to start | Docker is not running, or the user cannot reach its socket | `docker run --rm hello-world`; restart Docker Desktop if it fails |
 | A `*.received.json` appears under `src/test/resources/contracts/` | the HTTP boundary changed | review it — [testing.md §5](./testing.md#5-the-api-contract) |
 | The build fails on `verifyCoverage` | a change left code untested | the message names the key — [testing.md §4](./testing.md#4-the-coverage-gate) |
+| `Received status code 429 from server: Too Many Requests` on a dependency | Maven Central rate-limited the IP address, a shared CI runner most often | re-run the job; dependencies come from Google's mirror first — [ci.md §1](./ci.md#1-the-api-pipeline--githubworkflowsapi-ciyml) |
 
 ## Checking the health in detail
 
