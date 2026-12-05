@@ -274,7 +274,7 @@ build rule; `docs/development/testing.md` §2 shows the shape.
   adapters in `<module>/unit/doubles/`. No `@SpringBootTest`, no container, asserted.
 - **Integration** — extends `AbstractRepositoryTest`: `@SpringBootTest` +
   `@Transactional` + `@ActiveProfiles("test")` + `@Import(TestMailConfig.class)`, with
-  a static `PostgreSQLContainer<>("postgres:16-alpine")` started by `KoraPostgres`, which
+  a static `PostgreSQLContainer` started by `KoraPostgres` on the image `docker-compose.yml` declares, which
   runs the production role script and wires the datasource as `kora_app` and Flyway as
   `kora_migration` via `@DynamicPropertySource`. A test that must act as the owner — the
   append-only trigger, an injected failure, the e2e `TRUNCATE` — asks `KoraPostgres` for

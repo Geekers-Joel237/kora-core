@@ -100,8 +100,8 @@ Then pick:
   ```
 
   This proves the migration applies, rather than declaring that it did, and it exercises the
-  chain on the dev engine — the Testcontainers suite runs `postgres:16-alpine`, the dev
-  container is on 17.x.
+  chain on the dev engine. The Testcontainers suite runs the same image: `KoraPostgres` reads
+  it from `docker-compose.yml`.
 
 - **The database holds something you need** — realign the checksum by hand, but only after
   the comparison above showed the applied DDL matches the file:
