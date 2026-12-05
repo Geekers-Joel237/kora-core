@@ -36,7 +36,7 @@ exist. Load tests: `perf/*.js`, run via `perf/*-run.sh`.
 
 ## 3. Stack
 
-Java 21 · Spring Boot 4.0.3 · PostgreSQL + Flyway · springdoc-openapi 3.0.1 · jjwt 0.12.6 · Lombok · MapStruct 1.6.3 (+ `lombok-mapstruct-binding`) · JUnit 5 + Testcontainers 1.20.4 · JaCoCo 0.8.13.
+Java 21 · Spring Boot 4.0.3 · PostgreSQL + Flyway · springdoc-openapi 3.0.1 · jjwt 0.12.6 · Lombok · MapStruct 1.6.3 (+ `lombok-mapstruct-binding`) · JUnit 5 + Testcontainers 2.0.3, from the Boot BOM · JaCoCo 0.8.13.
 Starters: webmvc, data-jpa, data-jdbc, security, validation, mail, actuator, flyway.
 Test starters: test, testcontainers, webmvc-test and security-test — the web slice of the contract level.
 

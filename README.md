@@ -143,7 +143,7 @@ A wallet backend with registration, OTP login, cash-in, cash-out, P2P transfer, 
 | Concern | Technology |
 |---|---|
 | Tests | **JUnit 5** · AssertJ · in-memory doubles, no mocking framework |
-| Integration | **Testcontainers 1.20.4** — PostgreSQL, reached as the application role |
+| Integration | **Testcontainers 2.0.3** — PostgreSQL on the image production runs, reached as the application role |
 | Contract | Spring MVC test slice · committed golden files · OpenAPI document under test |
 | Coverage | **JaCoCo 0.8.13** — floors per module and per pyramid level |
 | Architecture | structural tests: hexagonal layers, module boundaries, test pyramid, configuration hygiene, migration naming |

@@ -8,7 +8,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Transactional;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest
 @Transactional
@@ -16,7 +16,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 @Import(TestMailConfig.class)
 public abstract class AbstractRepositoryTest {
 
-    static final PostgreSQLContainer<?> POSTGRES;
+    static final PostgreSQLContainer POSTGRES;
 
     static {
         POSTGRES = KoraPostgres.start();

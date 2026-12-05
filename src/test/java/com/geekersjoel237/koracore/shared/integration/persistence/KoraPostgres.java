@@ -4,7 +4,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.context.DynamicPropertyRegistry;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
 import java.io.IOException;
@@ -37,8 +37,8 @@ public final class KoraPostgres {
         }
     }
 
-    public static PostgreSQLContainer<?> start() {
-        PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(productionImage())
+    public static PostgreSQLContainer start() {
+        PostgreSQLContainer postgres = new PostgreSQLContainer(productionImage())
                 .withEnv("POSTGRES_MIGRATION_USER", MIGRATION_ROLE)
                 .withEnv("POSTGRES_MIGRATION_PASSWORD", MIGRATION_ROLE)
                 .withEnv("POSTGRES_APP_USER", APP_ROLE)
@@ -49,7 +49,7 @@ public final class KoraPostgres {
         return postgres;
     }
 
-    public static void register(PostgreSQLContainer<?> postgres, DynamicPropertyRegistry registry) {
+    public static void register(PostgreSQLContainer postgres, DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", () -> APP_ROLE);
         registry.add("spring.datasource.password", () -> APP_ROLE);
@@ -58,11 +58,11 @@ public final class KoraPostgres {
         registry.add("spring.flyway.placeholders.app_role", () -> APP_ROLE);
     }
 
-    public static JdbcTemplate asOwner(PostgreSQLContainer<?> postgres) {
+    public static JdbcTemplate asOwner(PostgreSQLContainer postgres) {
         return new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(), MIGRATION_ROLE, MIGRATION_ROLE));
     }
 
-    public static SingleConnectionDataSource ownerTransaction(PostgreSQLContainer<?> postgres) {
+    public static SingleConnectionDataSource ownerTransaction(PostgreSQLContainer postgres) {
         SingleConnectionDataSource dataSource =
                 new SingleConnectionDataSource(postgres.getJdbcUrl(), MIGRATION_ROLE, MIGRATION_ROLE, true);
         dataSource.setAutoCommit(false);
