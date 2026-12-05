@@ -59,26 +59,27 @@ reports.
 
 ### 1. Git Flow guardrails
 
-- [ ] `.github/workflows/git-flow.yml`, triggered by `pull_request` only — **never**
+- [x] `.github/workflows/git-flow.yml`, triggered by `pull_request` only — **never**
       `pull_request_target`, which runs fork code with a write token.
-- [ ] Top-level `permissions: {}`; each job asks only for `contents: read`.
-- [ ] Branch-name check: `^(feature|hotfix)/[a-z0-9-]+$` and
+- [x] Top-level `permissions: {}`; each job asks only for `contents: read`.
+- [x] Branch-name check: `^(feature|hotfix)/[a-z0-9-]+$` and
       `^release/(api|mobile)-v[0-9]+\.[0-9]+$`, plus the right base: `feature/*` into
-      `develop` only; `hotfix/*` and `release/*` into `main` and `develop`.
-- [ ] Commit lint over `git log --no-merges <base>..<head>` — **by range, never by date**,
+      `develop` only; `hotfix/*` and `release/*` into `main` and `develop`. Also `fix/*` into
+      `develop`, as `CONTRIBUTING.md` §3 has it (ADR-011).
+- [x] Commit lint over `git log --no-merges <base>..<head>` — **by range, never by date**,
       so a back-dated commit is still judged and the retired `[#module] feature:` history is
       never re-judged. Conventional Commits subject
       `^(feat|fix|refactor|test|docs|perf|chore|revert)(\([a-z-]+\))?!?: .+`.
-- [ ] Written in POSIX shell, no Node or commitlint dependency: nothing to scan, nothing to
+- [x] Written in POSIX shell, no Node or commitlint dependency: nothing to scan, nothing to
       update, runnable locally.
-- [ ] Untrusted input (branch name, PR title) reaches scripts only through `env:`, quoted —
+- [x] Untrusted input (branch name, PR title) reaches scripts only through `env:`, quoted —
       never interpolated as `${{ … }}` inside `run:` (script injection).
-- [ ] `.github/pull_request_template.md`: summary, evidence, checklist, and a warning that the
+- [x] `.github/pull_request_template.md`: summary, evidence, checklist, and a warning that the
       repository is public — synthetic data only, no `.env` value, token, OTP or real phone
       number.
-- [ ] **zizmor** (static analyser for GitHub Actions) runs on every change to `.github/`, at
+- [x] **zizmor** (static analyser for GitHub Actions) runs on every change to `.github/`, at
       its strictest persona, and fails on any finding.
-- [ ] A required check that fails when `.github/**` changes without the label
+- [x] A required check that fails when `.github/**` changes without the label
       `guardrail-change`: a PR cannot quietly weaken the rules it is judged by. CODEOWNERS
       review was rejected — with a single maintainer, GitHub refuses self-approval and every
       such PR would deadlock.
@@ -163,7 +164,7 @@ and a `mobile/**`-only PR shows this check green, not pending.
 - [ ] 0 required approvals: with one maintainer, GitHub refuses self-approval. Independent
       review is recorded on the PR, not faked with a second account.
 - [ ] Tags `api/v*` and `mobile/v*` protected from deletion and moves.
-- [ ] The applied ruleset exported as JSON under `.github/rulesets/` and updated in the same
+- [x] The applied ruleset exported as JSON under `.github/rulesets/` and updated in the same
       PR as any settings change, so drift shows in history.
 - [ ] **Require branches to be up to date before merging.** The repository is user-owned,
       and GitHub offers the merge queue to organisation-owned repositories only. Without a
