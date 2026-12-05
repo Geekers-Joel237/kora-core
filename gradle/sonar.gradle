@@ -6,6 +6,7 @@ sonar {
         property 'sonar.projectName', 'kora-core'
         property 'sonar.qualitygate.wait', 'true'
         property 'sonar.qualitygate.timeout', '300'
+        property 'sonar.exclusions', 'docker/**'
         property 'sonar.coverage.jacoco.xmlReportPaths',
                 layout.buildDirectory.file('reports/jacoco/test/jacocoTestReport.xml').get().asFile.path
         property 'sonar.coverage.exclusions', coverageExclusions
