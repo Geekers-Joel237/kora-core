@@ -384,7 +384,7 @@ What the project grows into, step by step; what runs today is in the
 | Concern | Today | Later |
 |---|---|---|
 | Language, runtime | Java 21 | JFR and async-profiler for profiling; **Go** for settlement-file ingestion (Step 7); **Scala** for feature pipelines (Steps 20–22) |
-| Framework | Spring Boot 4.0.3 — Web MVC, Validation, Security, Data JPA for writes, `NamedParameterJdbcTemplate` for reads | — |
+| Framework | Spring Boot 4.0.10 — Web MVC, Validation, Security, Data JPA for writes, `NamedParameterJdbcTemplate` for reads | — |
 | Data | PostgreSQL + Flyway | Redis for caching and rate limiting; Kafka with the outbox (Step 5); Debezium for CDC |
 | Observability | Micrometer → InfluxDB → Grafana, load campaigns only | OpenTelemetry traces, Prometheus, business KPIs (Step 10) |
 | Delivery | Docker Compose for local dependencies | CI pipeline: build, unit, integration, e2e, static analysis, dependency scanning |

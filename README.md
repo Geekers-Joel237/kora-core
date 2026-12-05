@@ -3,7 +3,7 @@
 **An open-source neobank wallet core — ledger, payments, reconciliation, real-time risk, and a governed AI control plane for payment operations.**
 
 ![Java 21](https://img.shields.io/badge/Java-21-007396?logo=openjdk&logoColor=white)
-![Spring Boot 4.0.3](https://img.shields.io/badge/Spring%20Boot-4.0.3-6DB33F?logo=springboot&logoColor=white)
+![Spring Boot 4.0.10](https://img.shields.io/badge/Spring%20Boot-4.0.10-6DB33F?logo=springboot&logoColor=white)
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
 ![React Native 0.86](https://img.shields.io/badge/React%20Native-0.86%20%C2%B7%20Expo%2057-61DAFB?logo=react&logoColor=black)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
@@ -130,7 +130,7 @@ A wallet backend with registration, OTP login, cash-in, cash-out, P2P transfer, 
 | Concern | Technology |
 |---|---|
 | Language | **Java 21** |
-| Framework | **Spring Boot 4.0.3** — Web MVC, Validation, Security, Actuator |
+| Framework | **Spring Boot 4.0.10** — Web MVC, Validation, Security, Actuator |
 | Persistence | **PostgreSQL** (17 in development, 16 under test) · **Flyway** · Spring Data JPA for writes · `NamedParameterJdbcTemplate` for reads |
 | Mapping | **MapStruct 1.6.3** at the two edges · Lombok (+ `lombok-mapstruct-binding`) |
 | Security | Spring Security · **jjwt 0.12.6** — signed access and refresh tokens, one key per use · BCrypt PIN hashing · OTP by mail |
@@ -143,7 +143,7 @@ A wallet backend with registration, OTP login, cash-in, cash-out, P2P transfer, 
 | Concern | Technology |
 |---|---|
 | Tests | **JUnit 5** · AssertJ · in-memory doubles, no mocking framework |
-| Integration | **Testcontainers 2.0.3** — PostgreSQL on the image production runs, reached as the application role |
+| Integration | **Testcontainers 2.0.5** — PostgreSQL on the image production runs, reached as the application role |
 | Contract | Spring MVC test slice · committed golden files · OpenAPI document under test |
 | Coverage | **JaCoCo 0.8.13** — floors per module and per pyramid level |
 | Architecture | structural tests: hexagonal layers, module boundaries, test pyramid, configuration hygiene, migration naming |
