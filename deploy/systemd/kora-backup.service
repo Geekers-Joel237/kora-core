@@ -1,0 +1,11 @@
+[Unit]
+Description=Kora: dump PostgreSQL into the off-site restic repository
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=kora-deploy
+ExecStart=/usr/local/bin/kora-backup backup
+Nice=10
+IOSchedulingClass=idle

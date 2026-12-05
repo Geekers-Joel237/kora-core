@@ -1,0 +1,10 @@
+[Unit]
+Description=Kora: nightly PostgreSQL backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
