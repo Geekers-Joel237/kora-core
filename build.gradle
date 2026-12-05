@@ -6,7 +6,7 @@ plugins {
 }
 
 group = 'com.geekersjoel237'
-version = '0.0.1-SNAPSHOT'
+version = '0.3.0'
 description = 'kora-core'
 
 java {

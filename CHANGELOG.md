@@ -1,0 +1,43 @@
+# Changelog
+
+Releases of the Kora Core API, tagged `api/vX.Y.Z` on `main` (`CONTRIBUTING.md` §3). The mobile app
+is released on its own line, `mobile/vX.Y.Z`.
+
+## api/v0.3.0 — 2026-12-06
+
+The first release of the API, and the first deployed to production. It carries roadmap Steps 0, 1
+and 3, and phase A of Step 2 (`ROADMAP.md`).
+
+### The wallet
+
+- Registration, one-time code by mail, login; access and refresh tokens, each signed with its
+  own key; refresh tokens rotated, a replay ending the session; logout revoking the session.
+- Cash-in, cash-out and P2P transfer, with balance and keyset-paged history.
+- An immutable double-entry ledger: append-only, enforced by the database; debits equal credits
+  for every transaction; the balance a cache of the ledger (ADR-001).
+- A 12-state payment lifecycle (ADR-002), the provider called outside any database transaction
+  (ADR-004); a provider timeout leaves the payment `UNKNOWN`, never failed.
+- Funds held while a cash-out awaits its provider, so no debit spends what another is paying out
+  (ADR-008).
+- Each payment method routed to its provider — Orange Money, MoMo, card — each a configurable
+  stub; each authorization lives as long as its provider says.
+- Every refusal an RFC 9457 problem with a stable code (`docs/problems.md`), and a correlation id
+  on every write.
+- The application connects as a role that cannot change the schema.
+
+### Quality and delivery
+
+- Four test levels — unit, integration, contract, end to end — on the PostgreSQL image production
+  runs; coverage ratchet; the published API contract compared to the running API.
+- Every pull request: the full build, SonarQube Cloud's quality gate, the image built and scanned
+  by Trivy, Git Flow checks on branch, commits and workflows (ADR-010, ADR-011).
+- A distroless, non-root image behind Caddy and TLS, on hardened containers (ADR-012).
+- Release from a tag: image scanned, published with its SBOM and signed provenance, deployed by
+  digest after approval, rolled back automatically if unhealthy (ADR-013).
+- Nightly encrypted off-site backups, restored every week to prove the ledger balances (ADR-014).
+
+### Known limits
+
+The operator reversal is closed until its journey is refined. Reconciliation, idempotency keys
+and recovery from a crash between the two transactions of a payment are later steps; the full list
+is in `CLAUDE.md` §9 and the state of view v3.
