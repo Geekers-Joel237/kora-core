@@ -96,6 +96,7 @@ jobs:
     needs: build
     if: >-
       always() &&
+      needs.build.result != 'cancelled' &&
       (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -127,7 +128,6 @@ jobs:
           case "$RESULT" in
             success)   color=3066993;  title="✅ API CI passed" ;;
             failure)   color=15158332; title="❌ API CI failed" ;;
-            cancelled) color=9807270;  title="⏹️ API CI cancelled" ;;
             *)         color=15105570; title="⚠️ API CI: $RESULT" ;;
           esac
           if [ "$EVENT" = "pull_request" ]; then

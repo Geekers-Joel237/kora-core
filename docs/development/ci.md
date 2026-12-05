@@ -20,8 +20,8 @@ Runs on every pull request into `develop` or `main`, and on every push to them.
 On failure, the test reports and any `*.received.json` are kept for 7 days as the
 `test-reports` artifact.
 
-Whatever the outcome, a second job, **Discord notification**, posts it to the team channel: passed,
-failed or cancelled, the pull request or the push, the branch, the commit, the author and a link to
+Whatever the outcome, a second job, **Discord notification**, posts it to the team channel: passed
+or failed — a run cancelled by a newer push to the same pull request is not posted — the pull request or the push, the branch, the commit, the author and a link to
 the run. It is plain `curl` and `jq`, no third-party action. The pull request title and the branch
 name are untrusted: they reach the script through `env:` and are JSON-encoded by `jq`, never
 interpolated, and `allowed_mentions` is empty, so a title reading `@everyone` pings nobody. A
