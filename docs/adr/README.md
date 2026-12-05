@@ -19,6 +19,7 @@ that changes gets a new record that supersedes the old one.
 | [011](./ADR-011-git-flow-guardrails.md) | Git Flow enforced by CI and rulesets; two release lines, API and mobile | 2026-12-05 | Accepted |
 | [012](./ADR-012-production-image.md) | The production image and the server stack: distroless, hardened, behind Caddy | 2026-12-05 | Accepted |
 | [013](./ADR-013-continuous-deployment.md) | Continuous deployment from a release tag: scanned, attested, approved, by digest, with rollback | 2026-12-05 | Accepted |
+| [014](./ADR-014-postgres-backups.md) | Nightly encrypted PostgreSQL backups, off-site, checked by restoring them | 2026-12-06 | Accepted |
 
 ADR-005 and ADR-006 are written in French, the others in English.
 

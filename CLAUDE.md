@@ -383,7 +383,8 @@ Deliberate and tracked. Do not raise them on a PR.
   ADR-005 load-test calibration · ADR-006 compose topology ·
   ADR-007 hexagonal before modular · ADR-008 funds holds · ADR-009 single roadmap ·
   ADR-010 SonarQube Cloud, analysed in CI · ADR-011 Git Flow enforced by CI and rulesets ·
-  ADR-012 production image and server stack · ADR-013 continuous deployment from a release tag
+  ADR-012 production image and server stack · ADR-013 continuous deployment from a release tag ·
+  ADR-014 nightly encrypted backups, checked by restoring them
 - `src/main/resources/db/migration/` — `V202605270702__initial_schema.sql` creates the
   whole schema; `V202609051542__rename_ledger_vocabulary.sql` renames `operations` to
   `ledger_entries` and `from_id`/`to_id` to `from_account_id`/`to_account_id`;
