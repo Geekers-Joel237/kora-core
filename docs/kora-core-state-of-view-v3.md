@@ -229,6 +229,15 @@ dispatches to `/error` and falls under `anyRequest().authenticated()`. A server 
 an expired session, and the mobile client refreshes or logs out. Seen in the logs while
 reproducing L-2. **Open**, by reading.
 
+**N-12 · `ConcurrentDebitE2ETest` fails intermittently in the full suite.** Its three tests — the
+end-to-end proof of L-1 — failed together in 2 of 7 local `clean` builds on 2026-12-05, and passed
+4 times out of 4 run alone. All three falling at once points at their Spring context or their
+setup rather than at a race between debits; the machine was short of memory at the time, which
+would hit their 5 s `await` and the 500 ms simulated provider latency first. The failure message
+was not captured: the reproduction loop was stopped for lack of memory. **Open**, not
+reproduced. Never retried until green: the CI's test summary shows the message on the next
+failure, and a cold local reproduction is to run.
+
 Lower: `UserStatus.PENDING` is never assigned; no flow leads to `FAILED` or `SETTLEMENT_FAILED`, and `REVERSED` is reached only by the closed reversal. `SETTLEMENT_FAILED` waits for reconciliation; `FAILED` has no caller in `src/main`.
 
 ### 4.4 Performance and scale
