@@ -24,7 +24,7 @@ class ModuleBoundariesTest {
     private static final Path ROOT =
             Path.of("src", "main", "java", "com", "geekersjoel237", "koracore");
 
-    // shared/e2e is exempt: the harness drives the whole application over HTTP and names both modules by construction.
+    // shared/e2e and shared/contract are exempt: both harnesses drive the HTTP boundary, which crosses auth's security for every module, so they name both modules by construction.
     private static final List<Path> KERNEL_TEST_ROOTS = List.of(
             Path.of("src", "test", "java", "com", "geekersjoel237", "koracore", "shared", "unit"),
             Path.of("src", "test", "java", "com", "geekersjoel237", "koracore", "shared", "integration"));
@@ -49,11 +49,13 @@ class ModuleBoundariesTest {
                     "TransferService", "UseCaseConfiguration")));
 
     @Test
-    void the_kernel_names_no_module() {
+    void should_name_no_module_from_the_kernel() {
+        // given
         Stream<Path> kernelSources = Stream.concat(
                 javaFilesUnder(ROOT.resolve("shared")),
                 KERNEL_TEST_ROOTS.stream().flatMap(ModuleBoundariesTest::javaFilesUnder));
 
+        // when
         List<String> offenders = kernelSources
                 .flatMap(file -> ourImports(file).stream()
                         .filter(imported -> {
@@ -63,16 +65,24 @@ class ModuleBoundariesTest {
                         .map(imported -> relative(file) + "  ->  " + imported))
                 .toList();
 
+        // then
         assertThat(offenders)
                 .describedAs("shared/ is the kernel: it names auth and payment nowhere")
                 .isEmpty();
     }
 
     @Test
-    void the_business_modules_reach_into_each_other_exactly_where_recorded() {
-        assertThat(actualCouplings())
+    void should_let_the_business_modules_reach_into_each_other_exactly_where_recorded() {
+        // given
+        Map<String, Set<String>> recorded = RECORDED;
+
+        // when
+        Map<String, Set<String>> actual = actualCouplings();
+
+        // then
+        assertThat(actual)
                 .describedAs("a coupling appeared or disappeared; update this list and say why")
-                .isEqualTo(RECORDED);
+                .isEqualTo(recorded);
     }
 
     private static Map<String, Set<String>> actualCouplings() {
@@ -94,7 +104,7 @@ class ModuleBoundariesTest {
     private static String moduleOfFile(Path file) {
         List<String> parts = new ArrayList<>();
         ROOT.relativize(file).forEach(part -> parts.add(part.toString()));
-        return parts.isEmpty() ? "" : parts.get(0);
+        return parts.isEmpty() ? "" : parts.getFirst();
     }
 
     private static String moduleOf(String importLine) {

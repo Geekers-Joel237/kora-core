@@ -1,0 +1,21 @@
+sonar {
+    properties {
+        property 'sonar.host.url', 'https://sonarcloud.io'
+        property 'sonar.organization', 'geekers-joel237'
+        property 'sonar.projectKey', 'Geekers-Joel237_kora-core'
+        property 'sonar.projectName', 'kora-core'
+        property 'sonar.qualitygate.wait', 'true'
+        property 'sonar.qualitygate.timeout', '300'
+        property 'sonar.exclusions', 'docker/**'
+        property 'sonar.coverage.jacoco.xmlReportPaths',
+                layout.buildDirectory.file('reports/jacoco/test/jacocoTestReport.xml').get().asFile.path
+        property 'sonar.coverage.exclusions', coverageExclusions
+                .collect { it.replaceFirst(/\.class$/, '.java') }
+                .collect { it.startsWith('**/') ? it : "**/${it}" }
+                .join(',')
+    }
+}
+
+tasks.named('sonar') {
+    dependsOn tasks.named('jacocoTestReport')
+}

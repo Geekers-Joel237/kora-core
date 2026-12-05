@@ -1,11 +1,12 @@
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '4.0.3'
+    id 'org.springframework.boot' version '4.0.10'
     id 'io.spring.dependency-management' version '1.1.7'
+    id 'org.sonarqube' version '7.6.0.18749'
 }
 
 group = 'com.geekersjoel237'
-version = '0.0.1-SNAPSHOT'
+version = '0.3.0'
 description = 'kora-core'
 
 java {
@@ -21,6 +22,10 @@ configurations {
 }
 
 repositories {
+    maven {
+        name = 'MavenCentralGoogleMirror'
+        url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+    }
     mavenCentral()
 }
 
@@ -38,6 +43,9 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-flyway'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
     annotationProcessor 'org.projectlombok:lombok'
+    implementation 'org.mapstruct:mapstruct:1.6.3'
+    annotationProcessor 'org.projectlombok:lombok-mapstruct-binding:0.2.0'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-mail'
@@ -45,14 +53,29 @@ dependencies {
     runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
     runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
-    testImplementation 'org.testcontainers:junit-jupiter:1.20.4'
-    testImplementation 'org.testcontainers:postgresql:1.20.4'
+    testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+    testImplementation 'org.testcontainers:testcontainers-postgresql'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-tasks.named('test') {
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += [
+            '-Amapstruct.unmappedTargetPolicy=ERROR',
+            '-Amapstruct.disableBuilders=true'
+    ]
+}
+
+tasks.withType(Test).configureEach {
     useJUnitPlatform()
+
+    testLogging {
+        events 'failed'
+        exceptionFormat = 'full'
+        showStackTraces = false
+    }
 
     // ConfigurationHygieneTest reads these files from the working directory, and
     // Gradle cannot see that on its own: without declaring them, `./gradlew test`
@@ -65,4 +88,11 @@ tasks.named('test') {
             '.env.example')
             .withPropertyName('configurationGuardInputs')
             .withPathSensitivity(PathSensitivity.RELATIVE)
+
+    inputs.file('docs/problems.md')
+            .withPropertyName('problemCatalog')
+            .withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+apply from: 'gradle/coverage.gradle'
+apply from: 'gradle/sonar.gradle'

@@ -23,7 +23,7 @@ import java.util.Optional;
 import com.geekersjoel237.koracore.shared.integration.persistence.AbstractRepositoryTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class TransactionRepositoryTest extends AbstractRepositoryTest {
 
@@ -47,12 +47,15 @@ class TransactionRepositoryTest extends AbstractRepositoryTest {
 
     @Test
     void should_persist_transaction_with_two_operations_atomically() {
+        // given
         Id fromAccountId = Id.generate();
         Id toAccountId = Id.generate();
         Transaction tx = buildTransaction(fromAccountId, toAccountId);
 
+        // when
         txRepository.save(tx);
 
+        // then
         Optional<Transaction> found = txRepository.findById(tx.snapshot().transactionId());
         assertThat(found).isPresent();
         assertThat(found.get().entries()).hasSize(2);
@@ -62,6 +65,7 @@ class TransactionRepositoryTest extends AbstractRepositoryTest {
 
     @Test
     void should_rollback_on_constraint_violation_when_transaction_number_is_duplicated() {
+        // given
         Id fromAccountId = Id.generate();
         Id toAccountId = Id.generate();
         Transaction tx = buildTransaction(fromAccountId, toAccountId);
@@ -81,46 +85,50 @@ class TransactionRepositoryTest extends AbstractRepositoryTest {
                 .build();
         duplicate.setId(Id.generate().value());
 
-        assertThatThrownBy(() -> springDataTransactionRepository.saveAndFlush(duplicate))
+        // when
+        Throwable thrown = catchThrowable(() -> springDataTransactionRepository.saveAndFlush(duplicate));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
     void should_load_transaction_with_both_operations_by_id() {
+        // given
         Id fromAccountId = Id.generate();
         Id toAccountId = Id.generate();
         Transaction tx = buildTransaction(fromAccountId, toAccountId);
         txRepository.save(tx);
 
+        // when
         Transaction loaded = txRepository.findById(tx.snapshot().transactionId()).orElseThrow();
 
+        // then
         List<LedgerEntry> ops = loaded.entries();
         assertThat(ops).hasSize(2);
-
         boolean hasDebit = ops.stream()
                 .anyMatch(op -> op.snapshot().type() == LedgerEntryType.DEBIT
                         && op.snapshot().accountId().equals(fromAccountId));
         boolean hasCredit = ops.stream()
                 .anyMatch(op -> op.snapshot().type() == LedgerEntryType.CREDIT
                         && op.snapshot().accountId().equals(toAccountId));
-
         assertThat(hasDebit).isTrue();
         assertThat(hasCredit).isTrue();
     }
 
     @Test
     void should_persist_transaction_state_historic() {
-        Id fromAccountId = Id.generate();
-        Id toAccountId = Id.generate();
-        Transaction tx = buildTransaction(fromAccountId, toAccountId);
+        // given
+        Transaction tx = buildTransaction(Id.generate(), Id.generate());
         txRepository.save(tx);
 
-        TrxStateHistoric initialEntry = tx.history().getFirst();
-        historicRepository.save(initialEntry);
+        // when
+        historicRepository.save(tx.history().getFirst());
 
+        // then
         List<TrxStateHistoric> history =
-                historicRepository.findByTransactionId(tx.snapshot().transactionId());
-
+                txRepository.findById(tx.snapshot().transactionId()).orElseThrow().history();
         assertThat(history).hasSize(1);
         assertThat(history.getFirst().oldState()).isNull();
         assertThat(history.getFirst().newState()).isEqualTo(TransactionState.INITIALIZED);
@@ -128,11 +136,9 @@ class TransactionRepositoryTest extends AbstractRepositoryTest {
 
     @Test
     void should_return_state_history_in_chronological_order() {
-        Id fromAccountId = Id.generate();
-        Id toAccountId = Id.generate();
-        Transaction tx = buildTransaction(fromAccountId, toAccountId);
+        // given
+        Transaction tx = buildTransaction(Id.generate(), Id.generate());
         txRepository.save(tx);
-
         historicRepository.save(tx.history().getFirst());
         tx.authorize();
         txRepository.save(tx);
@@ -144,9 +150,11 @@ class TransactionRepositoryTest extends AbstractRepositoryTest {
         txRepository.save(tx);
         historicRepository.save(tx.history().getLast());
 
+        // when
         List<TrxStateHistoric> history =
-                historicRepository.findByTransactionId(tx.snapshot().transactionId());
+                txRepository.findById(tx.snapshot().transactionId()).orElseThrow().history();
 
+        // then
         assertThat(history).hasSize(3);
         assertThat(history.get(0).newState()).isEqualTo(TransactionState.INITIALIZED);
         assertThat(history.get(1).newState()).isEqualTo(TransactionState.AUTHORIZED);

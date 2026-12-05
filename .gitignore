@@ -40,3 +40,10 @@ out/
 .env.*
 !.env.example
 /logs/
+
+# Contract tests: an observed boundary waiting to be reviewed, never committed
+*.received.json
+
+# The release a server runs, written by deploy/kora-deploy.sh
+release.env
+release.env.previous

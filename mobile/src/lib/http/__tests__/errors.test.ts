@@ -4,20 +4,20 @@ const READ = { path: '/payments/history', isMoneyMovement: false };
 const MONEY = { path: '/payments/transfer', isMoneyMovement: true };
 
 describe('isTokenExpiry — contrat §5.2, le point le plus délicat du socle', () => {
-  it('traite { status, error } comme un jeton expiré → rafraîchissement', () => {
-    expect(isTokenExpiry(401, { status: 401, error: 'Unauthorized' })).toBe(true);
+  it('traite le code UNAUTHENTICATED comme un jeton expiré → rafraîchissement', () => {
+    expect(isTokenExpiry(401, { status: 401, code: 'UNAUTHENTICATED', detail: 'A valid access token is required' })).toBe(true);
   });
 
-  it('traite un ProblemDetail « Invalid PIN » comme un PIN erroné → AUCUN rafraîchissement', () => {
-    expect(isTokenExpiry(401, { status: 401, detail: 'Invalid PIN' })).toBe(false);
+  it('traite le code INVALID_PIN comme un PIN erroné → AUCUN rafraîchissement', () => {
+    expect(isTokenExpiry(401, { status: 401, code: 'INVALID_PIN', detail: 'Invalid PIN' })).toBe(false);
   });
 
-  it('traite un ProblemDetail d’OTP comme un OTP erroné → AUCUN rafraîchissement', () => {
-    expect(isTokenExpiry(401, { status: 401, detail: 'OTP code does not match' })).toBe(false);
+  it('traite le code INVALID_OTP comme un OTP erroné → AUCUN rafraîchissement', () => {
+    expect(isTokenExpiry(401, { status: 401, code: 'INVALID_OTP', detail: 'OTP code does not match' })).toBe(false);
   });
 
   it('ne déclenche jamais de rafraîchissement hors 401', () => {
-    expect(isTokenExpiry(403, { status: 403, error: 'Forbidden' })).toBe(false);
+    expect(isTokenExpiry(403, { status: 403, code: 'FORBIDDEN' })).toBe(false);
     expect(isTokenExpiry(422, { detail: 'Insufficient funds' })).toBe(false);
     expect(isTokenExpiry(500, null)).toBe(false);
   });
@@ -45,13 +45,18 @@ describe('normalizeHttpError — les trois formats du contrat §5.1', () => {
     expect(error.isAuthExpired).toBe(false);
   });
 
-  it('format 2 — couche de sécurité Spring', () => {
-    const error = normalizeHttpError(401, { status: 401, error: 'Unauthorized' }, READ);
+  it('un 401 de la couche de sécurité est un ProblemDetail UNAUTHENTICATED', () => {
+    const error = normalizeHttpError(
+      401,
+      { status: 401, code: 'UNAUTHENTICATED', detail: 'A valid access token is required' },
+      READ,
+      'application/problem+json',
+    );
     expect(error.code).toBe('TOKEN_EXPIRED');
     expect(error.isAuthExpired).toBe(true);
   });
 
-  it('format 3 — corps Spring par défaut sur ProviderException non mappée', () => {
+  it('format 3 — corps Spring par défaut sur une exception non mappée', () => {
     const error = normalizeHttpError(
       500,
       { timestamp: '2026-08-06T11:42:13.401+00:00', status: 500, error: 'Internal Server Error' },
@@ -69,12 +74,12 @@ describe('normalizeHttpError — les trois formats du contrat §5.1', () => {
   });
 
   it('distingue un 401 de PIN d’un 401 de jeton', () => {
-    const pin = normalizeHttpError(401, { status: 401, detail: 'Invalid PIN' }, MONEY);
+    const pin = normalizeHttpError(401, { status: 401, code: 'INVALID_PIN', detail: 'Invalid PIN' }, MONEY);
     expect(pin.code).toBe('INVALID_PIN');
     expect(pin.isAuthExpired).toBe(false);
     expect(pin.isOutcomeUnknown).toBe(false);
 
-    const token = normalizeHttpError(401, { status: 401, error: 'Unauthorized' }, MONEY);
+    const token = normalizeHttpError(401, { status: 401, code: 'UNAUTHENTICATED' }, MONEY);
     expect(token.code).toBe('TOKEN_EXPIRED');
     expect(token.isAuthExpired).toBe(true);
   });
@@ -94,6 +99,77 @@ describe('normalizeHttpError — les trois formats du contrat §5.1', () => {
     expect(error.code).toBe('BUSINESS_RULE');
     expect(error.isOutcomeUnknown).toBe(false);
     expect(error.isRetryable).toBe(false);
+  });
+});
+
+describe('réponses classées comme le contrat Swagger les déclare — api-contract/payments.openapi.json', () => {
+  const PROBLEM = 'application/problem+json';
+
+  it('traite un 502 déclaré comme un refus du provider : échec affirmé, jamais incertain', () => {
+    const error = normalizeHttpError(
+      502,
+      { title: 'Bad Gateway', status: 502, detail: 'Provider refused the debit', instance: '/payments/cash-out' },
+      MONEY,
+      PROBLEM,
+    );
+    expect(error.code).toBe('PROVIDER_REFUSED');
+    expect(error.isOutcomeUnknown).toBe(false);
+    expect(error.isRetryable).toBe(false);
+  });
+
+  it('reconnaît le 502 déclaré même avec un paramètre de charset', () => {
+    const error = normalizeHttpError(502, { status: 502, detail: 'refused' }, MONEY, 'application/problem+json; charset=utf-8');
+    expect(error.code).toBe('PROVIDER_REFUSED');
+  });
+
+  it('laisse incertain un 502 de passerelle, que le contrat ne déclare pas', () => {
+    const error = normalizeHttpError(502, '<html>Bad Gateway</html>', MONEY, 'text/html');
+    expect(error.code).toBe('SERVER');
+    expect(error.isOutcomeUnknown).toBe(true);
+  });
+
+  it('laisse incertain un 502 sans type de contenu, même si son corps ressemble à un ProblemDetail', () => {
+    const error = normalizeHttpError(502, { status: 502, detail: 'refused' }, MONEY);
+    expect(error.code).toBe('SERVER');
+    expect(error.isOutcomeUnknown).toBe(true);
+  });
+
+  it('laisse incertain un 503 déclaré : les reprises ont pu s’épuiser après la réponse du provider', () => {
+    const error = normalizeHttpError(503, { status: 503, detail: 'Retries exhausted' }, MONEY, PROBLEM);
+    expect(error.code).toBe('UNAVAILABLE');
+    expect(error.isOutcomeUnknown).toBe(true);
+  });
+
+  it('laisse incertaine toute autre réponse 5xx sur un paiement', () => {
+    expect(normalizeHttpError(504, null, MONEY).isOutcomeUnknown).toBe(true);
+    expect(normalizeHttpError(500, { status: 500 }, MONEY, 'application/json').isOutcomeUnknown).toBe(true);
+  });
+
+  it('distingue deux 401 problem+json par leur code, jamais par leur type de contenu', () => {
+    const pin = normalizeHttpError(401, { status: 401, code: 'INVALID_PIN', detail: 'Invalid PIN' }, MONEY, PROBLEM);
+    expect(pin.code).toBe('INVALID_PIN');
+    expect(pin.isAuthExpired).toBe(false);
+
+    const token = normalizeHttpError(401, { status: 401, code: 'UNAUTHENTICATED' }, MONEY, PROBLEM);
+    expect(token.code).toBe('TOKEN_EXPIRED');
+    expect(token.isAuthExpired).toBe(true);
+  });
+
+  it('classe un OTP expiré comme un OTP erroné, sans rafraîchir', () => {
+    const error = normalizeHttpError(401, { status: 401, code: 'OTP_EXPIRED' }, READ, PROBLEM);
+    expect(error.code).toBe('INVALID_OTP');
+    expect(error.isAuthExpired).toBe(false);
+  });
+
+  it('expose le code du problème et l’identifiant de corrélation pour le support', () => {
+    const error = normalizeHttpError(
+      422,
+      { status: 422, code: 'INSUFFICIENT_FUNDS', detail: 'Insufficient funds', correlationId: 'corr-001' },
+      MONEY,
+      PROBLEM,
+    );
+    expect(error.problemCode).toBe('INSUFFICIENT_FUNDS');
+    expect(error.correlationId).toBe('corr-001');
   });
 });
 

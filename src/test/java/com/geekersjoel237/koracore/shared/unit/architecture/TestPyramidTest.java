@@ -19,68 +19,117 @@ class TestPyramidTest {
             Path.of("src", "test", "java", "com", "geekersjoel237", "koracore");
 
     private static final Set<String> MODULES = Set.of("auth", "payment", "shared");
-    private static final Set<String> LEVELS = Set.of("unit", "integration", "e2e");
+    private static final Set<String> LEVELS = Set.of("unit", "integration", "contract", "e2e");
+    private static final Set<String> MODULES_WITHOUT_CONTRACTS = Set.of("auth");
 
     @Test
-    void every_test_declares_a_level() {
-        List<String> misplaced = javaFilesUnder(TESTS)
+    void should_place_every_test_on_a_level() {
+        // given
+        Stream<Path> testFiles = javaFilesUnder(TESTS);
+
+        // when
+        List<String> misplaced = testFiles
                 .filter(file -> read(file).contains("@Test"))
                 .filter(file -> !onSomeLevel(file))
                 .map(TestPyramidTest::relative)
                 .toList();
 
+        // then
         assertThat(misplaced)
-                .describedAs("a test class lives under <module>/{unit,integration,e2e}/…")
+                .describedAs("a test class lives under <module>/{unit,integration,contract,e2e}/…")
                 .isEmpty();
     }
 
     @Test
-    void a_module_has_the_three_levels_and_nothing_else() {
-        List<String> strays = MODULES.stream()
+    void should_give_a_module_its_levels_and_nothing_else() {
+        // given
+        Set<String> modules = MODULES;
+
+        // when
+        List<String> strays = modules.stream()
                 .flatMap(module -> childrenOf(TESTS.resolve(module)))
                 .filter(path -> !LEVELS.contains(path.getFileName().toString()))
                 .map(TestPyramidTest::relative)
                 .toList();
 
+        // then
         assertThat(strays)
-                .describedAs("only unit, integration and e2e sit directly under a module")
+                .describedAs("only unit, integration, contract and e2e sit directly under a module")
                 .isEmpty();
     }
 
     @Test
-    void nothing_on_the_unit_level_starts_a_context() {
-        List<String> offenders = filesOnLevel("unit")
+    void should_start_no_context_on_the_unit_level() {
+        // given
+        Stream<Path> unitFiles = filesOnLevel("unit");
+
+        // when
+        List<String> offenders = unitFiles
                 .filter(file -> mentionsAny(read(file),
                         "@SpringBootTest", "@DataJpaTest", "@Testcontainers", "PostgreSQLContainer"))
                 .map(TestPyramidTest::relative)
                 .toList();
 
+        // then
         assertThat(offenders)
                 .describedAs("unit tests run with no context, no container, no database")
                 .isEmpty();
     }
 
     @Test
-    void nothing_on_the_integration_level_starts_a_web_server() {
-        List<String> offenders = filesOnLevel("integration")
+    void should_reach_no_database_and_no_server_on_the_contract_level() {
+        // given
+        Stream<Path> contractFiles = filesOnLevel("contract");
+
+        // when
+        List<String> offenders = contractFiles
+                .filter(file -> mentionsAny(read(file),
+                        "@SpringBootTest", "@DataJpaTest", "@Testcontainers", "PostgreSQLContainer",
+                        "KoraPostgres", "RANDOM_PORT", "DEFINED_PORT", "TestRestTemplate", "@LocalServerPort"))
+                .map(TestPyramidTest::relative)
+                .toList();
+
+        // then
+        assertThat(offenders)
+                .describedAs("a contract test stops at the driving ports: web slice only, no database, no server")
+                .isEmpty();
+    }
+
+    @Test
+    void should_start_no_web_server_on_the_integration_level() {
+        // given
+        Stream<Path> integrationFiles = filesOnLevel("integration");
+
+        // when
+        List<String> offenders = integrationFiles
                 .filter(file -> mentionsAny(read(file),
                         "RANDOM_PORT", "DEFINED_PORT", "TestRestTemplate", "@LocalServerPort"))
                 .map(TestPyramidTest::relative)
                 .toList();
 
+        // then
         assertThat(offenders)
                 .describedAs("an integration test stops at the repository; HTTP belongs to e2e")
                 .isEmpty();
     }
 
-    /** A guard on the guards: an empty scan would pass every rule above in silence. */
     @Test
-    void every_level_of_every_module_is_populated() {
-        for (String module : MODULES)
-            for (String level : LEVELS)
-                assertThat(javaFilesUnder(TESTS.resolve(module).resolve(level)).findAny())
-                        .describedAs(module + "/" + level + " holds at least one file")
-                        .isPresent();
+    void should_populate_every_level_of_every_module() {
+        // given
+        List<String> expected = MODULES.stream()
+                .flatMap(module -> LEVELS.stream().map(level -> module + "/" + level))
+                .filter(level -> !MODULES_WITHOUT_CONTRACTS.stream().anyMatch(m -> level.equals(m + "/contract")))
+                .toList();
+
+        // when
+        List<String> empty = expected.stream()
+                .filter(level -> javaFilesUnder(TESTS.resolve(level)).findAny().isEmpty())
+                .toList();
+
+        // then
+        assertThat(empty)
+                .describedAs("a guard on the guards: an empty scan would pass every rule above in silence")
+                .isEmpty();
     }
 
     private static boolean onSomeLevel(Path file) {

@@ -1,36 +1,11 @@
-# -----------------------------------------------------------------------------
-# Production. Passed explicitly - never loaded automatically:
-#
-#     docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
-#
-# Naming -f at all suppresses the automatic pickup of docker-compose.override.yml,
-# so none of the development bindings can reach a server by accident. Forgetting
-# the flags is the one mistake that matters here; the deploy runbook must carry
-# the full command, never a bare `docker compose up`.
-#
-# Only Postgres is configured below, and that is the whole point of the socle
-# rule: maildev, pgadmin, influxdb and grafana are declared in
-# docker-compose.override.yml, which this command does not load. They cannot
-# start here even by mistake - there is no service definition to activate, with
-# or without COMPOSE_PROFILES. Nothing has to be switched off, because nothing
-# is switched on.
-#
-# The application is not a container. It runs on the host and reaches Postgres
-# on 127.0.0.1, which is why the port is still published - bound to loopback,
-# so it is reachable from the host and from nowhere else. Operator access to the
-# database goes through an SSH tunnel onto that same loopback port; there is
-# deliberately no database GUI on a server.
-#
-# Server day: copy .env.example to .env, fill in the real values, run the
-# command above. No file below needs editing.
-# -----------------------------------------------------------------------------
-
 services:
 
   postgres:
     container_name: kora-postgres
-    ports:
-      - '127.0.0.1:${DB_PORT}:5432'
+    # No published port. The application reaches the database on the `kora`
+    # network, by its service name; an operator uses
+    #   docker compose -f docker-compose.yml -f docker-compose.prod.yml exec postgres psql ...
+    # A port on the host, even on loopback, would only be one more way in.
 
     # unless-stopped, not always: the two differ only after a deliberate
     # `docker stop`. With `always`, a daemon restart during maintenance brings
@@ -54,3 +29,95 @@ services:
       options:
         max-size: '10m'
         max-file: '3'
+
+  # --- production only: the application and its TLS edge -----------------------
+  # Development runs the application on the host (`./gradlew bootRun`), so the
+  # service lives here, not in the base file (ADR-006, ADR-012).
+  app:
+    image: ${KORA_IMAGE:?KORA_IMAGE must name the image to run}
+    container_name: kora-app
+    # Only what the application reads, never the whole .env: the Postgres
+    # superuser's password has no business inside this container.
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: postgres
+      DB_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD}
+      POSTGRES_MIGRATION_USER: ${POSTGRES_MIGRATION_USER}
+      POSTGRES_MIGRATION_PASSWORD: ${POSTGRES_MIGRATION_PASSWORD}
+      MAIL_HOST: ${MAIL_HOST}
+      MAIL_SMTP_PORT: ${MAIL_SMTP_PORT}
+      MAIL_FROM: ${MAIL_FROM}
+      MAIL_USERNAME: ${MAIL_USERNAME}
+      MAIL_PASSWORD: ${MAIL_PASSWORD}
+      SERVER_PORT: ${SERVER_PORT}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+    # Flyway migrates as kora_migration on start; the schema must exist first.
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # The image's HEALTHCHECK probes /actuator/health/readiness; Caddy waits on it.
+    # Nothing is written outside /tmp, which Tomcat needs for uploads and
+    # its work directory; the root file system is read-only.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ ALL ]
+    security_opt:
+      - 'no-new-privileges:true'
+    # 8 GB on the VPS: the JVM takes 75 % of this limit as heap
+    # (-XX:MaxRAMPercentage=75 in the image), PostgreSQL and Caddy keep the rest.
+    mem_limit: 1536m
+    # Spring Boot drains in-flight requests for up to 30 s on SIGTERM.
+    stop_grace_period: 45s
+    restart: unless-stopped
+    logging:
+      driver: 'json-file'
+      options:
+        max-size: '10m'
+        max-file: '3'
+    networks: [ kora ]
+
+  caddy:
+    image: 'caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0'
+    container_name: kora-caddy
+    environment:
+      KORA_DOMAIN: ${KORA_DOMAIN:?KORA_DOMAIN must name the public host of the API}
+      SERVER_PORT: ${SERVER_PORT}
+    # The only published ports of the stack, and the only ones that must be
+    # public: HTTP for the ACME challenge and the redirect, HTTPS over TCP and
+    # QUIC. Certificates come from Let's Encrypt and renew on their own.
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - './docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro'
+      - 'caddy-data:/data'
+      - 'caddy-config:/config'
+    depends_on:
+      app:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ ALL ]
+    cap_add: [ NET_BIND_SERVICE ]
+    security_opt:
+      - 'no-new-privileges:true'
+    restart: unless-stopped
+    logging:
+      driver: 'json-file'
+      options:
+        max-size: '10m'
+        max-file: '3'
+    networks: [ kora ]
+
+volumes:
+  # Losing caddy-data means asking Let's Encrypt for new certificates, which is
+  # rate-limited: it is kept across deployments like the database volume.
+  caddy-data:
+  caddy-config:

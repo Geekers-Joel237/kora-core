@@ -9,8 +9,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,59 +30,85 @@ class HexagonalArchitectureTest {
      */
     private static final Set<String> FRAMEWORK_ALLOW_LIST = Set.of();
 
+    private static final String[] FORBIDDEN_IN_THE_HEXAGON = {
+            "org.springframework.", "jakarta.persistence.", ".infrastructure.", ".adapters."};
+
 
     @Test
-    void domain_names_no_framework_and_no_outer_layer() {
-        assertNoImportContaining(filesUnder("domain"), "domain",
-                "org.springframework.",
-                "jakarta.persistence.",
-                ".infrastructure.",
-                ".adapters.");
-        assertNoImportOfADrivingAdapter(filesUnder("domain"), "domain");
+    void should_name_no_framework_and_no_outer_layer_from_the_domain() {
+        // given
+        List<Path> domain = filesUnder("domain").toList();
+
+        // when
+        List<String> forbidden = importsContaining(domain.stream(), FORBIDDEN_IN_THE_HEXAGON);
+        List<String> drivingAdapters = importsOfADrivingAdapter(domain.stream());
+
+        // then
+        assertThat(forbidden).describedAs("forbidden imports in domain").isEmpty();
+        assertThat(drivingAdapters).describedAs("domain must not name a driving adapter").isEmpty();
     }
 
     @Test
-    void the_application_layer_names_no_framework() {
-        assertNoImportContaining(frameworkFreeLayers(), "application and ports",
-                "org.springframework.",
-                "jakarta.persistence.",
-                ".infrastructure.",
-                ".adapters.");
-        assertNoImportOfADrivingAdapter(frameworkFreeLayers(), "application and ports");
+    void should_name_no_framework_from_the_application_layer() {
+        // given
+        List<Path> applicationAndPorts = frameworkFreeLayers().toList();
+
+        // when
+        List<String> forbidden = importsContaining(applicationAndPorts.stream(), FORBIDDEN_IN_THE_HEXAGON);
+        List<String> drivingAdapters = importsOfADrivingAdapter(applicationAndPorts.stream());
+
+        // then
+        assertThat(forbidden).describedAs("forbidden imports in application and ports").isEmpty();
+        assertThat(drivingAdapters).describedAs("application and ports must not name a driving adapter").isEmpty();
     }
 
     @Test
-    void an_interactor_names_only_the_driving_port_it_implements() {
-        List<String> offenders = interactors()
+    void should_let_an_interactor_name_only_the_driving_port_it_implements() {
+        // given
+        List<Path> interactors = interactors().toList();
+
+        // when
+        List<String> offenders = interactors.stream()
                 .filter(file -> ourImports(file).stream()
                         .filter(line -> line.contains(".ports.in.")).count() > 1)
                 .map(this::relative)
                 .toList();
 
+        // then
         assertThat(offenders)
                 .describedAs("a use case is not a dependency of another use case")
                 .isEmpty();
     }
 
     @Test
-    void a_driving_port_declares_one_method() {
-        List<String> oversized = drivingPorts()
+    void should_declare_one_method_per_driving_port() {
+        // given
+        List<Path> ports = drivingPorts().toList();
+
+        // when
+        List<String> oversized = ports.stream()
                 .filter(file -> declaredMethodCount(read(file)) > 1)
                 .map(file -> relative(file) + " declares " + declaredMethodCount(read(file)) + " methods")
                 .toList();
 
+        // then
         assertThat(oversized).describedAs("one driving port, one use case").isEmpty();
     }
 
     @Test
-    void every_command_has_a_port_that_handles_it() {
-        List<String> unhandled = filesUnder("application", "command")
+    void should_give_every_command_a_port_that_handles_it() {
+        // given
+        List<Path> commands = filesUnder("application", "command").toList();
+
+        // when
+        List<String> unhandled = commands.stream()
                 .map(HexagonalArchitectureTest::declaredCommandName)
                 .filter(java.util.Objects::nonNull)
                 .filter(command -> drivingPorts()
                         .noneMatch(port -> read(port).contains("CommandHandler<" + command + ",")))
                 .toList();
 
+        // then
         assertThat(unhandled)
                 .describedAs("a command with no CommandHandler port can only be bound by a lambda")
                 .isEmpty();
@@ -96,37 +124,52 @@ class HexagonalArchitectureTest {
 
     // ResetTestSupportAction is exempt: perf-profile tooling restoring the float after a truncate.
     @Test
-    void no_aggregate_reaches_a_driving_adapter() {
-        List<String> leaks = drivingAdapters()
+    void should_let_no_aggregate_reach_a_driving_adapter() {
+        // given
+        List<Path> adapters = drivingAdapters().toList();
+
+        // when
+        List<String> leaks = adapters.stream()
                 .filter(file -> !named(file, "ResetTestSupportAction"))
                 .flatMap(file -> ourImports(file).stream()
                         .filter(line -> line.contains(".domain.model."))
                         .map(line -> relative(file) + "  ->  " + line))
                 .toList();
 
+        // then
         assertThat(leaks)
                 .describedAs("driving adapters map result models, never aggregates")
                 .isEmpty();
     }
 
     @Test
-    void no_interactor_knows_the_bus() {
-        List<String> coupled = interactors()
+    void should_let_no_interactor_know_the_bus() {
+        // given
+        List<Path> interactors = interactors().toList();
+
+        // when
+        List<String> coupled = interactors.stream()
                 .filter(file -> read(file).contains(".application.bus."))
                 .map(this::relative)
                 .toList();
 
+        // then
         assertThat(coupled)
                 .describedAs("the bus dispatches to a use case; the use case does not know it exists")
                 .isEmpty();
     }
 
     @Test
-    void transaction_template_lives_in_its_adapter_and_nowhere_else() {
-        List<Path> holders = javaFilesUnder(ROOT)
+    void should_keep_the_transaction_template_in_its_adapter_and_nowhere_else() {
+        // given
+        List<Path> sources = javaFilesUnder(ROOT).toList();
+
+        // when
+        List<Path> holders = sources.stream()
                 .filter(file -> read(file).contains("TransactionTemplate"))
                 .toList();
 
+        // then
         assertThat(holders)
                 .describedAs("only the driven adapter may name Spring's TransactionTemplate")
                 .singleElement()
@@ -136,29 +179,39 @@ class HexagonalArchitectureTest {
 
 
     @Test
-    void the_application_layer_names_only_what_the_allow_list_permits() {
-        Set<String> foreign = frameworkFreeLayers()
+    void should_let_the_application_layer_name_only_what_the_allow_list_permits() {
+        // given
+        List<Path> applicationAndPorts = frameworkFreeLayers().toList();
+
+        // when
+        Set<String> foreign = applicationAndPorts.stream()
                 .flatMap(file -> allImports(file).stream())
                 .map(HexagonalArchitectureTest::importedType)
                 .filter(type -> !type.startsWith("java.") && !type.startsWith("javax."))
                 .filter(type -> !type.startsWith("com.geekersjoel237.koracore."))
                 .collect(java.util.stream.Collectors.toCollection(TreeSet::new));
 
+        // then
         assertThat(foreign)
                 .describedAs("a foreign type entered the application layer; "
                         + "add it to FRAMEWORK_ALLOW_LIST with the reason, or take it out")
                 .isEqualTo(FRAMEWORK_ALLOW_LIST);
     }
 
-    // Composition roots are exempt by construction: they live in config/, not application/usecases/.
+    // Composition roots are exempt by construction: they live in config/, not in an intent folder.
     @Test
-    void no_interactor_depends_on_another_interactor() {
-        List<String> chained = interactors()
+    void should_let_no_interactor_depend_on_another_interactor() {
+        // given
+        List<Path> interactors = interactors().toList();
+
+        // when
+        List<String> chained = interactors.stream()
                 .flatMap(file -> ourImports(file).stream()
-                        .filter(line -> line.contains(".application.usecases."))
+                        .filter(line -> line.matches(".*\\.application\\.(command|query)\\.\\w+\\.\\w+Service;"))
                         .map(line -> relative(file) + "  ->  " + line))
                 .toList();
 
+        // then
         assertThat(chained)
                 .describedAs("a use case is composed by the configuration, never by another use case")
                 .isEmpty();
@@ -166,13 +219,18 @@ class HexagonalArchitectureTest {
 
     // A ceiling, not an equality: the perf-profile support endpoints name no driving port.
     @Test
-    void a_driving_adapter_depends_on_at_most_one_driving_port() {
-        List<String> wide = drivingAdapters()
+    void should_let_a_driving_adapter_depend_on_at_most_one_driving_port() {
+        // given
+        List<Path> adapters = drivingAdapters().toList();
+
+        // when
+        List<String> wide = adapters.stream()
                 .filter(file -> file.getFileName().toString().endsWith("Action.java"))
                 .filter(file -> drivingPortImports(file).size() > 1)
                 .map(file -> relative(file) + " names " + drivingPortImports(file))
                 .toList();
 
+        // then
         assertThat(wide)
                 .describedAs("one endpoint, one use case")
                 .isEmpty();
@@ -193,28 +251,24 @@ class HexagonalArchitectureTest {
                 .strip();
     }
 
-    private void assertNoImportContaining(Stream<Path> layer, String name, String... forbidden) {
-        List<String> violations = layer
+    private List<String> importsContaining(Stream<Path> layer, String... forbidden) {
+        return layer
                 .flatMap(file -> allImports(file).stream()
                         .filter(line -> Stream.of(forbidden).anyMatch(line::contains))
                         .map(line -> relative(file) + "  ->  " + line))
                 .toList();
-
-        assertThat(violations).describedAs("forbidden imports in %s", name).isEmpty();
     }
 
     /**
      * Scoped to our own packages on purpose: a bare {@code .web.} would also catch
      * {@code org.springframework.web}, which is legitimate outside these layers.
      */
-    private void assertNoImportOfADrivingAdapter(Stream<Path> layer, String name) {
-        List<String> violations = layer
+    private List<String> importsOfADrivingAdapter(Stream<Path> layer) {
+        return layer
                 .flatMap(file -> ourImports(file).stream()
                         .filter(line -> line.contains(".adapters.in."))
                         .map(line -> relative(file) + "  ->  " + line))
                 .toList();
-
-        assertThat(violations).describedAs("%s must not name a driving adapter", name).isEmpty();
     }
 
     /** Abstract method declarations in an interface body: a signature ending in ");". */
@@ -237,25 +291,35 @@ class HexagonalArchitectureTest {
     }
 
     private Stream<Path> interactors() {
-        return filesUnder("application", "usecases");
+        return filesUnderAny(new String[]{"application", "command"}, new String[]{"application", "query"})
+                .filter(file -> file.getFileName().toString().endsWith("Service.java"));
     }
 
     private Stream<Path> frameworkFreeLayers() {
         return filesUnderAny(new String[]{"application"}, new String[]{"ports"});
     }
 
-    /**
-     * The guard on the guards. A rule that scans an empty set reports success, so
-     * every locator this class relies on must actually find something.
-     */
     @Test
-    void every_layer_is_populated() {
-        assertThat(drivingAdapters().count()).describedAs("driving adapters").isPositive();
-        assertThat(drivingPorts().count()).describedAs("driving ports").isPositive();
-        assertThat(interactors().count()).describedAs("interactors").isPositive();
-        assertThat(frameworkFreeLayers().count()).describedAs("application and ports").isPositive();
-        assertThat(filesUnder("domain").count()).describedAs("domain").isPositive();
-        assertThat(filesUnder("application", "command").count()).describedAs("commands").isPositive();
+    void should_populate_every_layer() {
+        // given
+        Map<String, Supplier<Stream<Path>>> locators = new java.util.LinkedHashMap<>();
+        locators.put("driving adapters", this::drivingAdapters);
+        locators.put("driving ports", this::drivingPorts);
+        locators.put("interactors", this::interactors);
+        locators.put("application and ports", this::frameworkFreeLayers);
+        locators.put("domain", () -> filesUnder("domain"));
+        locators.put("commands", () -> filesUnder("application", "command"));
+
+        // when
+        List<String> empty = locators.entrySet().stream()
+                .filter(locator -> locator.getValue().get().findAny().isEmpty())
+                .map(Map.Entry::getKey)
+                .toList();
+
+        // then
+        assertThat(empty)
+                .describedAs("a guard on the guards: a rule that scans an empty set reports success")
+                .isEmpty();
     }
 
     private Stream<Path> filesUnderAny(String[]... alternatives) {

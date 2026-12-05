@@ -1,0 +1,18 @@
+{
+  "operation" : "POST /payments/transfer",
+  "status" : 400,
+  "contentType" : "application/problem+json",
+  "body" : {
+    "detail" : "Request validation failed",
+    "instance" : "/payments/transfer",
+    "status" : 400,
+    "title" : "Bad Request",
+    "type" : "https://github.com/Geekers-Joel237/kora-core/blob/develop/docs/problems.md#validation-failed",
+    "code" : "VALIDATION_FAILED",
+    "violations" : [ {
+      "field" : "toPhonePrefix",
+      "message" : "Recipient phone prefix must match +X to +XXXX (e.g. +225)"
+    } ],
+    "correlationId" : "33333333-3333-3333-3333-333333333333"
+  }
+}

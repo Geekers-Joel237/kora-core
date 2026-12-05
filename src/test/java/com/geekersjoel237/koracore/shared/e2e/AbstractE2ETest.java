@@ -3,7 +3,10 @@ package com.geekersjoel237.koracore.shared.e2e;
 import com.geekersjoel237.koracore.payment.domain.model.Account;
 import com.geekersjoel237.koracore.payment.ports.out.repository.AccountRepository;
 import com.geekersjoel237.koracore.auth.ports.out.repository.CustomerRepository;
+import com.geekersjoel237.koracore.auth.config.SecurityProperties;
 import com.geekersjoel237.koracore.auth.domain.vo.OtpCode;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import com.geekersjoel237.koracore.shared.ports.out.store.ExpiringStore;
 import com.geekersjoel237.koracore.shared.domain.vo.Id;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,7 +22,10 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.client.NoOpResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import com.geekersjoel237.koracore.shared.integration.persistence.KoraPostgres;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import java.util.Date;
+import java.nio.charset.StandardCharsets;
 import com.geekersjoel237.koracore.auth.domain.model.Customer;
 import com.geekersjoel237.koracore.auth.adapters.in.rest.api.login.LoginRequest;
 import com.geekersjoel237.koracore.auth.adapters.in.rest.api.refreshToken.RefreshRequest;
@@ -30,11 +36,11 @@ import com.geekersjoel237.koracore.auth.adapters.in.rest.api.verifyOtp.VerifyOtp
 
 /**
  * Base class for all E2E tests.
- *
+ * <p>
  * Starts a real HTTP server (RANDOM_PORT) backed by a shared PostgreSQL Testcontainer.
  * Each test gets a clean database via TRUNCATE in @BeforeEach — no @Transactional rollback
  * since requests go through HTTP.
- *
+ * <p>
  * Uses RestTemplate with a lenient error handler (never throws on 4xx/5xx) so tests
  * can assert on error status codes without catching exceptions.
  */
@@ -45,18 +51,15 @@ public abstract class AbstractE2ETest {
 
     protected static final Id SYSTEM_PROVIDER_ID = new Id("provider-system-001");
 
-    static final PostgreSQLContainer<?> POSTGRES;
+    static final PostgreSQLContainer POSTGRES;
 
     static {
-        POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
-        POSTGRES.start();
+        POSTGRES = KoraPostgres.start();
     }
 
     @DynamicPropertySource
     static void overridePostgresProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url",      POSTGRES::getJdbcUrl);
-        registry.add("spring.datasource.username", POSTGRES::getUsername);
-        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        KoraPostgres.register(POSTGRES, registry);
     }
 
     @LocalServerPort
@@ -72,7 +75,7 @@ public abstract class AbstractE2ETest {
     protected ExpiringStore<OtpCode> otpCodes;
 
     @Autowired
-    private JdbcTemplate jdbcTemplate;
+    private SecurityProperties securityProperties;
 
     protected RestTemplate http;
 
@@ -81,9 +84,26 @@ public abstract class AbstractE2ETest {
         http = new RestTemplate();
         http.setErrorHandler(new NoOpResponseErrorHandler());
 
-        jdbcTemplate.execute(
-                "TRUNCATE TABLE authorization_records, ledger_entries, trx_state_historics, transactions, accounts, customers, users");
+        asOwner().execute(
+                "TRUNCATE TABLE refresh_tokens, funds_holds, authorization_records, ledger_entries, trx_state_historics, transactions, accounts, customers, users");
         accountRepository.save(Account.createFloatAccount(Id.generate(), SYSTEM_PROVIDER_ID));
+    }
+
+    protected JdbcTemplate asOwner() {
+        return KoraPostgres.asOwner(POSTGRES);
+    }
+
+    protected String accessTokenFor(String subject, String role) {
+        var key = Keys.hmacShaKeyFor(
+                securityProperties.jwt().accessSecret().getBytes(StandardCharsets.UTF_8));
+        return Jwts.builder()
+                .subject(subject)
+                .claim("role", role)
+                .claim("typ", "access")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 900_000L))
+                .signWith(key)
+                .compact();
     }
 
     protected String url(String path) {

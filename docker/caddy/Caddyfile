@@ -1,0 +1,27 @@
+{
+	admin off
+}
+
+{$KORA_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		defer
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	@internal path /actuator /actuator/* /test /test/*
+	respond @internal 404
+
+	reverse_proxy app:{$SERVER_PORT} {
+		lb_try_duration 10s
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

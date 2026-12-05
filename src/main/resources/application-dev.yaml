@@ -57,6 +57,12 @@ kora:
       authorize-ms: 200
       capture-ms: 150
       timeout-threshold-ms: 3000
+    orange-money:
+      authorization-window: 15m
+    momo:
+      authorization-window: 15m
+    card:
+      authorization-window: 7d
 
 # Monitoring: wide open, because this runs on your machine and the whole point
 # is to see why something is DOWN. show-details puts the datasource URL and the

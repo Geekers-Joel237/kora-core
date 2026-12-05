@@ -10,18 +10,20 @@ import com.geekersjoel237.koracore.payment.ports.out.security.PinVerifier;
 import com.geekersjoel237.koracore.shared.ports.out.transaction.TransactionBoundary;
 import com.geekersjoel237.koracore.shared.application.transaction.RetryPolicy;
 import com.geekersjoel237.koracore.auth.adapters.out.security.CustomerPinVerifier;
-import com.geekersjoel237.koracore.payment.application.usecases.CashInService;
-import com.geekersjoel237.koracore.payment.application.usecases.CashOutService;
-import com.geekersjoel237.koracore.payment.application.usecases.ExpireAuthorizationsService;
+import com.geekersjoel237.koracore.payment.application.command.cashIn.CashInService;
+import com.geekersjoel237.koracore.payment.application.command.cashOut.CashOutService;
+import com.geekersjoel237.koracore.payment.application.command.expireAuthorizations.ExpireAuthorizationsService;
 import com.geekersjoel237.koracore.payment.unit.doubles.InMemoryReadAccountRepository;
-import com.geekersjoel237.koracore.payment.application.usecases.BalanceService;
-import com.geekersjoel237.koracore.payment.application.usecases.ReversePaymentService;
-import com.geekersjoel237.koracore.payment.application.usecases.TransferService;
+import com.geekersjoel237.koracore.payment.application.query.balance.BalanceService;
+import com.geekersjoel237.koracore.payment.application.command.reversePayment.ReversePaymentService;
+import com.geekersjoel237.koracore.payment.application.command.transfer.TransferService;
 import com.geekersjoel237.koracore.payment.ports.out.repository.AccountRepository;
 import com.geekersjoel237.koracore.payment.ports.out.repository.AuthorizationRecordRepository;
 import com.geekersjoel237.koracore.auth.ports.out.security.CustomerPinEncoder;
 import com.geekersjoel237.koracore.auth.ports.out.repository.CustomerRepository;
 import com.geekersjoel237.koracore.payment.ports.out.repository.LedgerRepository;
+import com.geekersjoel237.koracore.payment.ports.out.repository.FundsHoldRepository;
+import com.geekersjoel237.koracore.payment.unit.doubles.InMemoryFundsHoldRepository;
 import com.geekersjoel237.koracore.payment.ports.out.provider.PaymentProviderPort;
 import com.geekersjoel237.koracore.payment.ports.out.repository.TransactionRepository;
 import com.geekersjoel237.koracore.payment.ports.out.repository.TrxHistoricStatesRepository;
@@ -50,6 +52,7 @@ public final class UseCaseFixtures {
                                  TrxHistoricStatesRepository history,
                                  LedgerRepository ledgers,
                                  AuthorizationRecordRepository authorizations,
+                                 FundsHoldRepository holds,
                                  CustomerPinEncoder pinEncoder) {
         PinVerifier pinVerifier = new CustomerPinVerifier(customers, pinEncoder);
         RetryPolicy retry = IMMEDIATE_RETRY;
@@ -58,13 +61,14 @@ public final class UseCaseFixtures {
                 new CashInService(boundary, retry, pinVerifier, accounts, customers,
                         transactions, history, provider, ledgers, authorizations),
                 new CashOutService(boundary, retry, pinVerifier, accounts, customers,
-                        transactions, history, provider, ledgers, authorizations),
+                        transactions, history, provider, ledgers, authorizations, holds),
                 new TransferService(boundary, retry, pinVerifier, accounts, customers,
                         transactions, history, ledgers),
                 new ReversePaymentService(boundary, retry, accounts, transactions,
-                        history, provider, ledgers, authorizations),
+                        history, provider, ledgers, authorizations, holds),
                 new BalanceService(new InMemoryReadAccountRepository(accounts)),
-                new ExpireAuthorizationsService(boundary, transactions, history, authorizations));
+                new ExpireAuthorizationsService(boundary, transactions, history, authorizations,
+                        accounts, ledgers, holds));
     }
 
     public static CashInCommandHandler cashIn(TransactionBoundary boundary,
@@ -77,6 +81,6 @@ public final class UseCaseFixtures {
                                        AuthorizationRecordRepository authorizations,
                                        CustomerPinEncoder pinEncoder) {
         return build(boundary, accounts, customers, provider, transactions,
-                history, ledgers, authorizations, pinEncoder).cashIn();
+                history, ledgers, authorizations, new InMemoryFundsHoldRepository(), pinEncoder).cashIn();
     }
 }

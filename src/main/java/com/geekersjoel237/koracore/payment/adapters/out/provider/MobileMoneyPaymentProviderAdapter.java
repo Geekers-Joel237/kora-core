@@ -3,7 +3,7 @@ package com.geekersjoel237.koracore.payment.adapters.out.provider;
 import com.geekersjoel237.koracore.payment.domain.enums.PaymentMethod;
 import com.geekersjoel237.koracore.payment.domain.enums.ProviderOperationType;
 import com.geekersjoel237.koracore.payment.domain.exception.PaymentProviderException;
-import com.geekersjoel237.koracore.payment.ports.out.provider.PaymentProviderPort;
+import com.geekersjoel237.koracore.payment.domain.exception.PaymentTimeoutProviderException;
 import com.geekersjoel237.koracore.shared.domain.vo.Amount;
 import com.geekersjoel237.koracore.payment.domain.vo.AuthorizationResult;
 import com.geekersjoel237.koracore.payment.domain.vo.CaptureResult;
@@ -15,12 +15,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Component
-public class MobileMoneyPaymentProviderAdapter implements PaymentProviderPort {
+public class MobileMoneyPaymentProviderAdapter {
 
     private static final Logger log = LoggerFactory.getLogger(MobileMoneyPaymentProviderAdapter.class);
     private final ProviderBehavior behavior;
@@ -44,49 +44,35 @@ public class MobileMoneyPaymentProviderAdapter implements PaymentProviderPort {
                 this.behavior, simulateLatency);
     }
 
-    @Override
     public AuthorizationResult authorize(Amount amount,
                                          PaymentMethod paymentMethod,
                                          Id correlationId,
                                          ProviderOperationType operationType,
-                                         PhoneNumber customerPhone) {
+                                         PhoneNumber customerPhone,
+                                         Duration authorizationWindow) {
         log.debug("authorize — operationType={} amount={} currency={} method={} correlationId={}",
                 operationType, amount.value(), amount.currency(),
                 paymentMethod.value(), correlationId.value());
-        // customerPhone intentionally excluded from logs — PII
 
         checkBehavior(Checkpoint.AUTHORIZE);
         simulateLatency(authorizeMs);
 
-        // TODO Step 3: branch on operationType + customerPhone to call real provider endpoint
-        // COLLECTION   → POST /collection/v1_0/requesttopay
-        //                body: { payerParty: { partyIdType: "MSISDN",
-        //                                     partyId: customerPhone.fullNumber() } }
-        // DISBURSEMENT → POST /disbursement/v1_0/transfer
-        //                body: { payeeParty: { partyIdType: "MSISDN",
-        //                                     partyId: customerPhone.fullNumber() } }
-
-        return new AuthorizationResult(
-                UUID.randomUUID().toString(),
-                Instant.now().plus(15, ChronoUnit.MINUTES),
-                true);
+        return new AuthorizationResult(UUID.randomUUID().toString(), Instant.now().plus(authorizationWindow));
     }
 
-    @Override
     public CaptureResult capture(String authorizationReference, Id correlationId) {
         log.debug("capture — authRef={} correlationId={}", authorizationReference, correlationId.value());
         checkBehavior(Checkpoint.CAPTURE);
         simulateLatency(captureMs);
-        return new CaptureResult(UUID.randomUUID().toString(), true);
+        return new CaptureResult(UUID.randomUUID().toString());
     }
 
 
-    @Override
     public ReverseResult reverse(String reference, Amount amount, Id correlationId) {
         log.debug("reverse — ref={} amount={} correlationId={}", reference, amount.value(), correlationId.value());
         checkBehavior(Checkpoint.REVERSE);
         simulateLatency(captureMs);
-        return new ReverseResult(UUID.randomUUID().toString(), true);
+        return new ReverseResult(UUID.randomUUID().toString());
     }
 
     private void checkBehavior(Checkpoint checkpoint) {
@@ -108,7 +94,7 @@ public class MobileMoneyPaymentProviderAdapter implements PaymentProviderPort {
             case TIMEOUT -> {
                 log.warn("Provider simulation: TIMEOUT — checkpoint={}", checkpoint);
                 simulateLatency(timeoutThresholdMs + 500);
-                throw new PaymentProviderException(
+                throw new PaymentTimeoutProviderException(
                         "Provider timeout — no response after " + timeoutThresholdMs + "ms");
             }
             default -> { /* SUCCESS or SLOW — no error */ }
