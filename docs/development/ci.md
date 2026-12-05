@@ -16,6 +16,7 @@ Runs on every pull request into `develop` or `main`, and on every push to them.
 | `./gradlew unitTest` | a unit test fails — the answer in about 30 s |
 | `./gradlew build` | any test level, an architecture test, the API contract or a coverage floor fails |
 | `./gradlew sonar` — on a push to `develop` and a pull request into it | the SonarQube Cloud quality gate fails (`sonar.qualitygate.wait=true`) |
+| **Container image**, a job of its own, in parallel | the production image does not build, or Trivy finds a fixable HIGH or CRITICAL vulnerability in it — the scan a release runs too ([deployment.md](./deployment.md) §6) |
 
 A failed test is printed in the log of the step that ran it, with its class, its name and its
 message: `testLogging` in `build.gradle`, the same output as on a workstation.
@@ -136,10 +137,11 @@ The applied rulesets are committed, and changed in the same pull request as any 
 
 | Ruleset | Targets | Rules |
 |---|---|---|
-| `develop.json`, `main.json` | the branch | no deletion, no force-push; a pull request with **0 approvals** — GitHub refuses self-approval, so a second account would only fake it — every conversation resolved, **merge commits only**; the five required checks, from GitHub Actions only, on a branch **up to date** with its base |
+| `develop.json`, `main.json` | the branch | no deletion, no force-push; a pull request with **0 approvals** — GitHub refuses self-approval, so a second account would only fake it — every conversation resolved, **merge commits only**; the six required checks, from GitHub Actions only, on a branch **up to date** with its base |
 | `release-tags.json` | `api/v*`, `mobile/v*` | a release tag can be neither deleted nor moved |
 
-The five required checks are *API build and quality gate* and the four Git Flow checks. The
+The six required checks are *API build and quality gate*, *Container image* and the four Git
+Flow checks. The
 Discord notification is not one. The **bypass list is empty**: the administrator is held to the
 rules too. Breaking glass is a pull request that changes the ruleset, labelled
 `guardrail-change`. Signed commits are not required yet: they will be, once every maintainer
