@@ -1,0 +1,210 @@
+name: API release
+
+on:
+  push:
+    tags: [ 'api/v*' ]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: api-release-production
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/geekers-joel237/kora-core
+
+jobs:
+  image:
+    name: Build, scan and publish the image
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write      # publish the image to ghcr.io
+      id-token: write      # sign the provenance attestation through Sigstore
+      attestations: write  # record the attestation on the repository
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag names a release of main
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! printf '%s\n' "$TAG" | grep -Eqx 'api/v[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::'$TAG' is not api/vMAJOR.MINOR.PATCH."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::'$TAG' does not point at a commit of main: a release is tagged on main only."
+            exit 1
+          fi
+          echo "image-tag=api-${TAG#api/}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          push: false
+          tags: kora-core:release
+          cache-from: type=gha,scope=kora-core-image
+
+      - name: Scan the image for fixable HIGH and CRITICAL vulnerabilities
+        run: |
+          docker save kora-core:release -o "$RUNNER_TEMP/kora-core.tar"
+          docker run --rm -v "$RUNNER_TEMP:/scan" \
+            aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
+            image --input /scan/kora-core.tar --scanners vuln \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress \
+            --timeout 15m --skip-version-check
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish the image with its SBOM
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:${{ steps.version.outputs.image-tag }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.version.outputs.image-tag }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha,scope=kora-core-image
+
+      - name: Attest the build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  deploy:
+    name: Deploy to production
+    needs: image
+    if: >-
+      always() &&
+      (needs.image.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.image.result == 'skipped'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    permissions: {}
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Resolve the image to deploy, by digest
+        id: target
+        env:
+          TAG: ${{ github.ref_name }}
+          BUILT_DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          if ! printf '%s\n' "$TAG" | grep -Eqx 'api/v[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::Run this workflow on a release tag, api/vMAJOR.MINOR.PATCH, not on '$TAG'."
+            exit 1
+          fi
+          digest=$BUILT_DIGEST
+          if [ -z "$digest" ]; then
+            digest=$(docker buildx imagetools inspect "$IMAGE:api-${TAG#api/}" --format '{{json .Manifest.Digest}}' | tr -d '"')
+          fi
+          if ! printf '%s\n' "$digest" | grep -Eqx 'sha256:[0-9a-f]{64}'; then
+            echo "::error::No published image for $TAG."
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Deploying $TAG as $IMAGE@$digest"
+
+      - name: Deploy over SSH
+        env:
+          TAG: ${{ github.ref_name }}
+          DIGEST: ${{ steps.target.outputs.digest }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_PORT: ${{ secrets.VPS_SSH_PORT }}
+          VPS_SSH_USER: ${{ secrets.VPS_SSH_USER }}
+          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/deploy_key"
+          known_hosts="$RUNNER_TEMP/known_hosts"
+          trap 'rm -f "$key" "$known_hosts"' EXIT
+          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$key"
+          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > "$known_hosts"
+          ssh -i "$key" -p "${VPS_SSH_PORT:-22}" \
+            -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" \
+            "$VPS_SSH_USER@$VPS_HOST" "deploy $TAG $DIGEST"
+
+  notify:
+    name: Discord notification
+    needs: [ image, deploy ]
+    if: always() && needs.deploy.result != 'cancelled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: discord
+    permissions: {}
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Post the release outcome to Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RESULT: ${{ needs.deploy.result }}
+          TAG: ${{ github.ref_name }}
+          ACTOR: ${{ github.actor }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            echo "No DISCORD_WEBHOOK_URL secret: nothing sent."
+            exit 0
+          fi
+          case "$RESULT" in
+            success) color=3066993;  title="🚀 $TAG deployed to production" ;;
+            *)       color=15158332; title="❌ $TAG not deployed ($RESULT)" ;;
+          esac
+          payload=$(jq -n \
+            --arg title "$title" --arg url "$RUN_URL" --argjson color "$color" \
+            --arg actor "$ACTOR" --arg repository "$REPOSITORY" \
+            '{
+              username: "Kora CD",
+              allowed_mentions: { parse: [] },
+              embeds: [{
+                title: $title, url: $url, color: $color,
+                fields: [ { name: "By", value: $actor, inline: true } ],
+                footer: { text: $repository }
+              }]
+            }')
+          curl --fail --silent --show-error --max-time 10 \
+            -H "Content-Type: application/json" -d "$payload" "$DISCORD_WEBHOOK_URL" \
+            || echo "::warning::Discord did not accept the notification."

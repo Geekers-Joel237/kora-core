@@ -397,7 +397,9 @@ or a body field of the API is a reviewed diff, or the build fails.
 - [x] Image built with Jib or buildpacks onto a distroless, non-root base; read-only root file
       system. Built with a multi-stage `Dockerfile` instead, layered, on distroless Java 21
       (Debian 13) as `nonroot`, with a read-only root and no capability (ADR-012).
-- [ ] Trivy image scan as a required check; cosign signature and SBOM attestation on the image.
+- [x] Trivy image scan as a required check; cosign signature and SBOM attestation on the image.
+      Trivy runs on every pull request and every release; the provenance is attested through
+      Sigstore by `actions/attest-build-provenance`, the SBOM attached by Buildx (ADR-013).
 
 ---
 
