@@ -17,9 +17,8 @@ Runs on every pull request into `develop` or `main`, and on every push to them.
 | `./gradlew build` | any test level, an architecture test, the API contract or a coverage floor fails |
 | `./gradlew sonar` — on a push to `develop` and a pull request into it | the SonarQube Cloud quality gate fails (`sonar.qualitygate.wait=true`) |
 
-Every run writes its test totals on the run page, and on failure the class, the test and the
-first line of the message of each failed test: `.github/scripts/test-summary.py` reads the JUnit
-XML, with Python from the runner and no third-party action.
+A failed test is printed in the log of the step that ran it, with its class, its name and its
+message: `testLogging` in `build.gradle`, the same output as on a workstation.
 
 On failure, the test reports and any `*.received.json` are kept for 7 days as the
 `test-reports` artifact.

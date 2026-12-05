@@ -67,6 +67,12 @@ tasks.withType(JavaCompile).configureEach {
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
 
+    testLogging {
+        events 'failed'
+        exceptionFormat = 'full'
+        showStackTraces = false
+    }
+
     // ConfigurationHygieneTest reads these files from the working directory, and
     // Gradle cannot see that on its own: without declaring them, `./gradlew test`
     // reports UP-TO-DATE after a Compose file gains a hard-coded password, and the
