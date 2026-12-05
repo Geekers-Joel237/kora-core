@@ -116,8 +116,8 @@ open http://localhost:1080        # MailDev — read the OTP mails here
 pgAdmin takes about a minute on a first boot; `health: starting` until then is expected.
 
 All ports are published on `127.0.0.1` only. The database is reachable from this machine
-and from nowhere else on the network — the same posture production uses, where operators
-reach it through an SSH tunnel onto that loopback port.
+and from nowhere else on the network. Production goes further: the database publishes no port
+at all, and only Caddy listens publicly ([deployment.md](./deployment.md)).
 
 ## 4. Compose files and Compose profiles
 
@@ -130,7 +130,7 @@ you add on top of `dev`. The reasoning is in [ADR-006](../adr/ADR-006-compose-to
 |---|---|---|---|---|
 | `docker-compose.yml` | always | *What does the application need to exist at all?* | postgres: image and tag, `environment`, `healthcheck`, named volume, network | `ports`, `restart`, `container_name`, host bind mounts, any service only some environments run |
 | `docker-compose.override.yml` | automatically, unless `-f` is used | *How do I run it on my machine?* | loopback port bindings, `container_name`, `restart: "no"`, and the development-only services — maildev, pgadmin, influxdb, grafana | anything a server would need |
-| `docker-compose.prod.yml` | only when named with `-f` | *How does it run on a server?* | loopback binding, `restart: unless-stopped`, `shm_size`, `stop_grace_period`, log rotation | any secret |
+| `docker-compose.prod.yml` | only when named with `-f` | *How does it run on a server?* | `restart: unless-stopped`, `shm_size`, `stop_grace_period`, log rotation, and the production-only services — the application and Caddy ([deployment.md](./deployment.md)) | any secret |
 
 ```bash
 docker compose up -d                                                    # base + dev

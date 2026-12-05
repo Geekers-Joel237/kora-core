@@ -31,6 +31,14 @@ spring:
       minimum-idle: 10
       connection-timeout: 3000
 
+# The published contract is api-contract/*.openapi.json. Served from the running
+# API it would describe every route to anyone, the operator ones included.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 kora:
   provider:
     simulate-latency: false
@@ -47,3 +55,7 @@ management:
   endpoint:
     health:
       show-details: never
+      # /actuator/health/liveness and /readiness, which Spring only turns on by
+      # itself on Kubernetes. The image's HEALTHCHECK and Caddy probe readiness.
+      probes:
+        enabled: true

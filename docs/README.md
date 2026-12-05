@@ -11,6 +11,7 @@ Where everything is, by what you want to do.
 | [development/testing.md](./development/testing.md) | write a test, run the four levels, read the coverage gate and the API contract |
 | [development/database.md](./development/database.md) | write a migration, constrain an enum column, understand the database roles |
 | [development/ci.md](./development/ci.md) | know what a pull request must pass, and how SonarQube Cloud is set up |
+| [development/deployment.md](./development/deployment.md) | build the image, run the production stack, operate it on the server |
 | [development/troubleshooting.md](./development/troubleshooting.md) | fix what usually goes wrong |
 
 ## Understand the design

@@ -17,6 +17,7 @@ that changes gets a new record that supersedes the old one.
 | [009](./ADR-009-single-roadmap.md) | One roadmap, extended append-only; where Go, Scala and AI enter | 2026-11-09 | Accepted |
 | [010](./ADR-010-sonarqube-cloud.md) | Code quality in SonarQube Cloud, analysed in CI; no SonarQube in the Compose stack | 2026-12-05 | Accepted |
 | [011](./ADR-011-git-flow-guardrails.md) | Git Flow enforced by CI and rulesets; two release lines, API and mobile | 2026-12-05 | Accepted |
+| [012](./ADR-012-production-image.md) | The production image and the server stack: distroless, hardened, behind Caddy | 2026-12-05 | Accepted |
 
 ADR-005 and ADR-006 are written in French, the others in English.
 

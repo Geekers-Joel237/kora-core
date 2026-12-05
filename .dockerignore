@@ -1,0 +1,8 @@
+*
+!gradlew
+!settings.gradle
+!build.gradle
+!gradle.properties
+!gradle/
+!src/main/
+!docker/app/
