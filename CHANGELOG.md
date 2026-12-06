@@ -3,7 +3,12 @@
 Releases of the Kora Core API, tagged `api/vX.Y.Z` on `main` (`CONTRIBUTING.md` §3). The mobile app
 is released on its own line, `mobile/vX.Y.Z`.
 
-## Unreleased
+## api/v0.4.0 — 2026-12-06
+
+Operations only: no change to the API or the database schema. **Deploying it is not the usual
+approval alone**: PostgreSQL changes image, and phase 10 of `docs/development/server-setup.md` is
+followed in its order — WAL-G and `walg.env` on the server, the switch and the reindex with the
+application stopped, and only then the approval.
 
 ### Delivery
 
@@ -14,6 +19,8 @@ is released on its own line, `mobile/vX.Y.Z`.
   An existing volume is reindexed once, the application stopped (`docs/development/server-setup.md`
   §10.3).
 - Every CI job but the deployment blocks outbound traffic outside its own allow-list.
+- The server setup, from a new VPS to the first deployment, as a step-by-step runbook
+  (`docs/development/server-setup.md`).
 
 ## api/v0.3.0 — 2026-12-06
 
