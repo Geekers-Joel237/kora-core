@@ -110,6 +110,9 @@ is fixed forward.
 
 ## 7. Preparing the server, once
 
+The full sequence, from a new VPS to the first deployment, is the tracking sheet
+[server-setup.md](./server-setup.md). This section keeps what is specific to Kora.
+
 On the VPS, as root:
 
 ```bash
