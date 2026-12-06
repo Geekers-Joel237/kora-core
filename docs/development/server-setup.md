@@ -3,7 +3,7 @@
 The tracking sheet for building Kora's production server, starting from nothing: a VPS and a
 domain name bought at Contabo. Each step gives its **goal**, **what to do**, and **how to check**
 it. Tick it once the check passes. The reasons behind the design are in
-[deployment.md](./deployment.md) and ADR-012 to ADR-014.
+[deployment.md](./deployment.md) and ADR-012 to ADR-015.
 
 **Where each action happens** — in every step title, and in front of every command:
 
@@ -36,6 +36,7 @@ it. Tick it once the check passes. The reasons behind the design are in
 | [7. GitHub settings](#7-github-settings) | `develop` and `main` protected | ☐ |
 | [8. First deployment](#8-first-deployment) | `api/v0.3.0` in production, checked from outside | ☐ |
 | [9. Backups](#9-backups) | the ledger survives the loss of the server | ☐ |
+| [10. Point-in-time recovery](#10-point-in-time-recovery) | at most a minute lost; back to any instant of the last week | ☐ |
 
 ---
 
@@ -723,6 +724,167 @@ sudo journalctl -u kora-backup -u kora-backup-verify --since today
 
 **Check.** The journal ends with *restore verified: … every transaction balanced*;
 `systemctl list-timers 'kora-*'` shows both timers.
+
+- [ ] Done
+
+---
+
+## 10. Point-in-time recovery
+
+**Goal of the phase.** From losing up to a day of transactions to about a minute, and the database
+back to any instant of the last seven days (ADR-015). It comes with the release `api/v0.4.0`,
+which also moves PostgreSQL from Alpine to Debian, the same 17.7. **The order matters**: 10.1 to 10.3
+before approving that release's deployment — without `walg.env` the new stack does not start,
+and without its indexes rebuilt the database must not serve.
+
+### 10.1 [Server] WAL-G
+
+**Goal.** The archiver on the host, the exact binary its authors published; the PostgreSQL
+container borrows it read-only.
+
+**Do.**
+
+**[Server]**
+
+```bash
+cd /tmp
+curl -fsSLO https://github.com/wal-g/wal-g/releases/download/v3.0.10/wal-g-pg-24.04-amd64.tar.gz
+echo "03ead332e08282be8e57dc10762fd2c418ba6a38262f6e3d096252ef45339fd5  wal-g-pg-24.04-amd64.tar.gz" | sha256sum -c
+tar -xzf wal-g-pg-24.04-amd64.tar.gz
+sudo install -o root -g root -m 755 wal-g-pg-24.04-amd64 /usr/local/bin/wal-g
+rm wal-g-pg-24.04-amd64 wal-g-pg-24.04-amd64.tar.gz
+wal-g --version
+```
+
+**Check.** `sha256sum` answers `OK`; `wal-g --version` answers `v3.0.10`.
+
+- [ ] Done
+
+### 10.2 [Server] `walg.env`
+
+**Goal.** Where the archive goes, and the key that encrypts it. **That key is the only way to read
+the archive**: it goes to the password manager before anything else.
+
+**Do.** Once the tag `api/v0.4.0` exists (phase 8, steps 8.1 and 8.2):
+
+**[Server]**
+
+```bash
+openssl rand -hex 32
+```
+
+→ password manager, as the WAL-G key. Then:
+
+**[Server]**
+
+```bash
+cd /opt/kora
+sudo -u kora-deploy git fetch --tags
+sudo -u kora-deploy sh -c 'umask 077; git show api/v0.4.0:deploy/walg.env.example > walg.env'
+sudo -u kora-deploy nano walg.env
+```
+
+| Key | Value |
+|---|---|
+| `WALG_S3_PREFIX` | `s3://<bucket>/kora-wal` — the bucket of 9.1 |
+| `AWS_ENDPOINT` | `https://s3.<region>.backblazeb2.com` |
+| `AWS_REGION` | `<region>`, the part of the endpoint between `s3.` and `.backblazeb2.com` |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | the same `keyID` and `applicationKey` as in `backup.env` |
+| `WALG_LIBSODIUM_KEY` | the WAL-G key |
+
+**Check.** `ls -l /opt/kora/walg.env` shows `-rw-------`, owner `kora-deploy`;
+`grep -c '<' /opt/kora/walg.env` answers `0` — no placeholder left.
+
+- [ ] Done
+
+### 10.3 [Server] PostgreSQL on Debian, its text indexes rebuilt — before the deployment
+
+**Goal.** Alpine sorts text by code point, Debian by locale, and every index on a text column was
+built under the old order. Until it is rebuilt, a lookup can miss a row that exists — a phone
+number not found at login, a duplicate let through at sign-up. So the application stops, the
+database switches and is reindexed, and only then does anything serve again. A minute or two of
+downtime.
+
+**Do.**
+
+**[Server]**
+
+```bash
+sudo -iu kora-deploy
+cd /opt/kora
+git fetch --tags && git checkout --quiet api/v0.4.0
+C="docker compose --env-file .env --env-file release.env -f docker-compose.yml -f docker-compose.prod.yml"
+$C stop caddy app
+$C up -d --wait postgres
+$C exec -T postgres sh -c 'reindexdb --username="$POSTGRES_USER" --all'
+$C up -d --wait
+$C ps
+exit
+```
+
+The last `up` brings back the release that was running, on the new database; 10.4 then deploys
+the new one the usual way.
+
+**Check.** `reindexdb` lists every database without an error; `$C ps` shows the three services
+`healthy`, `kora-postgres` on `postgres:17.7-trixie`.
+
+- [ ] Done
+
+### 10.4 [GitHub] Deploy `api/v0.4.0`
+
+**Goal.** The release in production, through the usual path.
+
+**Do.** Phase 8, steps 8.3 to 8.5, for `api/v0.4.0`.
+
+**Check.** The deployment is green; `release.env` names `api/v0.4.0`.
+
+- [ ] Done
+
+### 10.5 [Server] Archiving works
+
+**Goal.** Proof that segments reach Backblaze, before trusting them.
+
+**Do.**
+
+**[Server]**
+
+```bash
+sudo -iu kora-deploy
+cd /opt/kora
+C="docker compose --env-file .env --env-file release.env -f docker-compose.yml -f docker-compose.prod.yml"
+$C exec -T postgres sh -c 'psql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" --command="SELECT pg_switch_wal()"'
+sleep 10
+$C exec -T postgres sh -c 'psql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" --command="SELECT archived_count, failed_count, last_failed_wal FROM pg_stat_archiver"'
+exit
+```
+
+**Check.** `archived_count` above `0`, `failed_count` at `0`. Otherwise `$C logs postgres | grep -i
+wal-g` names the cause — most often a value of `walg.env`.
+
+- [ ] Done
+
+### 10.6 [Server] Nightly base backup, and the restore checked today
+
+**Goal.** A base backup every night, the anchor the archive is replayed over; and the weekly
+check, now restoring both the dump and the archive, proven at once.
+
+**Do.**
+
+**[Server]**
+
+```bash
+sudo install -o root -g root -m 755 /opt/kora/deploy/kora-backup.sh /usr/local/bin/kora-backup
+sudo install -m 644 /opt/kora/deploy/systemd/kora-backup-base.service /opt/kora/deploy/systemd/kora-backup-base.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now kora-backup-base.timer
+sudo systemctl start kora-backup-base.service
+sudo systemctl start kora-backup-verify.service
+sudo journalctl -u kora-backup-base -u kora-backup-verify --since today
+```
+
+**Check.** The journal shows *base backup stored*, then *restores verified, every transaction
+balanced — dump: …; point in time: …, latest entry …*; `systemctl list-timers 'kora-*'` shows
+three timers.
 
 - [ ] Done
 
