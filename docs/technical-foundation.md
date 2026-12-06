@@ -122,8 +122,8 @@ A throwaway PR that sets `POSTGRES_PASSWORD=postgres` in `.env.example`, or a se
 - [x] **No test retry.** A flaky test is a defect with a backlog item, never re-run until
       green: in a ledger, flakiness is usually a race.
 - [x] Every third-party action pinned by full commit SHA, with the version in a comment.
-- [ ] `step-security/harden-runner` in audit mode first — **in place** — then `egress-policy: block` with the
-      allow-list it observed: a compromised dependency cannot exfiltrate from the runner.
+- [x] `step-security/harden-runner` with `egress-policy: block` and an allow-list per job: a compromised
+      dependency cannot exfiltrate from the runner. The deploy job alone stays in audit (`deployment.md` §10).
 - [x] `concurrency` group per ref, `cancel-in-progress` on PRs only.
 
 *Done when* a red test, a red architecture test and a tampered wrapper each block the merge,
