@@ -748,15 +748,28 @@ container borrows it read-only.
 
 ```bash
 cd /tmp
-curl -fsSLO https://github.com/wal-g/wal-g/releases/download/v3.0.10/wal-g-pg-24.04-amd64.tar.gz
-echo "03ead332e08282be8e57dc10762fd2c418ba6a38262f6e3d096252ef45339fd5  wal-g-pg-24.04-amd64.tar.gz" | sha256sum -c
+curl -fsSLO https://github.com/wal-g/wal-g/releases/download/v3.0.9/wal-g-pg-24.04-amd64.tar.gz
+echo "444ce216230c254edef803e098a59a1746806da3e0d55671d7b0f0082db14ef4  wal-g-pg-24.04-amd64.tar.gz" | sha256sum -c
 tar -xzf wal-g-pg-24.04-amd64.tar.gz
 sudo install -o root -g root -m 755 wal-g-pg-24.04-amd64 /usr/local/bin/wal-g
 rm wal-g-pg-24.04-amd64 wal-g-pg-24.04-amd64.tar.gz
 wal-g --version
 ```
 
-**Check.** `sha256sum` answers `OK`; `wal-g --version` answers `v3.0.10`.
+**Check.** `sha256sum` answers `OK`; `wal-g --version` answers `v3.0.9`.
+
+Not v3.0.10: it reserves each base backup's name with a conditional write (`If-None-Match`),
+which Backblaze B2 refuses with `501 NotImplemented`, and it has no setting to skip it (ADR-015).
+
+**Later, after replacing the binary or editing `walg.env`**, recreate the PostgreSQL container: it
+reads `walg.env` when it is created, and a mounted file stays the one it was started with.
+
+```bash
+sudo -iu kora-deploy
+cd /opt/kora
+docker compose --env-file .env --env-file release.env -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate --wait postgres
+exit
+```
 
 - [ ] Done
 
