@@ -402,7 +402,7 @@ can log in. A relay keeps these mails out of spam folders, which a VPS sending o
 | `MAIL_SMTP_PORT` | `587` |
 | `MAIL_USERNAME` | the SMTP login |
 | `MAIL_PASSWORD` | the SMTP key |
-| `MAIL_FROM` | `noreply@<DOMAIN>` |
+| `MAIL_FROM` | `noreply@<DOMAIN>` — on the domain Brevo authenticated in 5.2, **never `<API_DOMAIN>`**: the authentication does not cover subdomains, and Brevo accepts the message, Kora logs `Mail sent`, and it never arrives |
 
 **Check.** The command of step 4.3 still prints `valid`.
 
