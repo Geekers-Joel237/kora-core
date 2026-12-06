@@ -1,7 +1,9 @@
 services:
 
   postgres:
-    image: 'postgres:17.7-alpine'
+    # Debian, not Alpine: WAL-G, which archives production's WAL, is built
+    # against glibc (ADR-015). Tests run this same image (KoraPostgres).
+    image: 'postgres:17.7-trixie'
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}

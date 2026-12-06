@@ -1,0 +1,10 @@
+[Unit]
+Description=Kora: nightly WAL-G base backup
+
+[Timer]
+OnCalendar=*-*-* 01:30:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
