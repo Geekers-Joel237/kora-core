@@ -30,6 +30,24 @@ services:
         max-size: '10m'
         max-file: '3'
 
+    # Continuous archiving (ADR-015): every WAL segment goes, encrypted, to
+    # Backblaze B2 through WAL-G as soon as it is full, or after 60 s at most,
+    # so a restore loses at most about a minute. walg.env holds the bucket, its
+    # key and the encryption key; only this container reads it. The binary is
+    # installed on the host, its checksum verified (server-setup.md, phase 10).
+    env_file:
+      - path: walg.env
+    volumes:
+      - '/usr/local/bin/wal-g:/usr/local/bin/wal-g:ro'
+    command:
+      - postgres
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=/usr/local/bin/wal-g wal-push %p
+      - -c
+      - archive_timeout=60
+
   # --- production only: the application and its TLS edge -----------------------
   # Development runs the application on the host (`./gradlew bootRun`), so the
   # service lives here, not in the base file (ADR-006, ADR-012).
