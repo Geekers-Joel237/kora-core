@@ -6,6 +6,7 @@ KORA_HOME=${KORA_HOME:-/opt/kora}
 BACKUP_ENV=${KORA_BACKUP_ENV:-$KORA_HOME/backup.env}
 WALG_ENV=${KORA_WALG_ENV:-$KORA_HOME/walg.env}
 WALG=/usr/local/bin/wal-g
+CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
 WALG_RETAIN_FULL=7
 RESTIC_IMAGE=restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
 DUMP_NAME=kora.dump
@@ -122,7 +123,7 @@ verify() {
 
   # shellcheck disable=SC2016
   docker run --detach --name "$pitr" --env-file "$WALG_ENV" \
-    -v "$WALG:$WALG:ro" --tmpfs /var/lib/postgresql/data --entrypoint sh "$image" -c '
+    -v "$WALG:$WALG:ro" -v "$CA_BUNDLE:$CA_BUNDLE:ro" --tmpfs /var/lib/postgresql/data --entrypoint sh "$image" -c '
       wal-g backup-fetch "$PGDATA" LATEST &&
       touch "$PGDATA/recovery.signal" &&
       chown -R postgres:postgres "$PGDATA" && chmod 700 "$PGDATA" &&

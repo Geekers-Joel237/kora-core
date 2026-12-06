@@ -777,23 +777,26 @@ openssl rand -hex 32
 
 **[Server]**
 
+`/opt/kora` belongs to `kora-deploy`: work in its shell.
+
 ```bash
+sudo -iu kora-deploy
 cd /opt/kora
-sudo -u kora-deploy git fetch --tags
-sudo -u kora-deploy sh -c 'umask 077; git show api/v0.4.0:deploy/walg.env.example > walg.env'
-sudo -u kora-deploy nano walg.env
+git fetch --tags
+(umask 077; git show api/v0.4.0:deploy/walg.env.example > walg.env)
+nano walg.env
 ```
 
 | Key | Value |
 |---|---|
-| `WALG_S3_PREFIX` | `s3://<bucket>/kora-wal` — the bucket of 9.1 |
+| `WALG_S3_PREFIX` | `s3://<bucket>/kora-wal` — the bucket's **name** only, as in `RESTIC_REPOSITORY` after `backblazeb2.com/`; never the endpoint |
 | `AWS_ENDPOINT` | `https://s3.<region>.backblazeb2.com` |
 | `AWS_REGION` | `<region>`, the part of the endpoint between `s3.` and `.backblazeb2.com` |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | the same `keyID` and `applicationKey` as in `backup.env` |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | the same `keyID` and `applicationKey` as in `backup.env`: `grep -E '^AWS_(ACCESS_KEY_ID\|SECRET_ACCESS_KEY)=' backup.env` |
 | `WALG_LIBSODIUM_KEY` | the WAL-G key |
 
-**Check.** `ls -l /opt/kora/walg.env` shows `-rw-------`, owner `kora-deploy`;
-`grep -c '<' /opt/kora/walg.env` answers `0` — no placeholder left.
+**Check.** `ls -l walg.env` shows `-rw-------`, owner `kora-deploy`; `grep -c '<' walg.env` answers
+`0` — no placeholder left. Then `exit`.
 
 - [ ] Done
 
