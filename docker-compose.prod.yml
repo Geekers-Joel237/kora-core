@@ -35,10 +35,13 @@ services:
     # so a restore loses at most about a minute. walg.env holds the bucket, its
     # key and the encryption key; only this container reads it. The binary is
     # installed on the host, its checksum verified (server-setup.md, phase 10).
+    # The image ships no certificate authorities, so WAL-G borrows the host's,
+    # kept current by its updates: without them, no TLS connection to B2.
     env_file:
       - path: walg.env
     volumes:
       - '/usr/local/bin/wal-g:/usr/local/bin/wal-g:ro'
+      - '/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro'
     command:
       - postgres
       - -c
