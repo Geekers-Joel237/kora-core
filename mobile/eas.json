@@ -1,8 +1,13 @@
 {
   "cli": {
-    "appVersionSource": "local"
+    "version": ">= 28.2.0",
+    "appVersionSource": "remote"
   },
   "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
     "preview": {
       "distribution": "internal",
       "environment": "preview",
@@ -12,6 +17,12 @@
       "android": {
         "buildType": "apk"
       }
+    },
+    "production": {
+      "autoIncrement": true
     }
+  },
+  "submit": {
+    "production": {}
   }
 }
