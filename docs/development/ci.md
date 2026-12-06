@@ -10,7 +10,7 @@ Runs on every pull request into `develop` or `main`, and on every push to them.
 
 | Step | Fails when |
 |---|---|
-| `step-security/harden-runner` | never yet: audit mode, it records the runner's outbound traffic |
+| `step-security/harden-runner` | a step calls a host outside the job's `allowed-endpoints` (`egress-policy: block`): a compromised action or dependency cannot send anything elsewhere. A new tool that needs a new host adds it there, in a `guardrail-change` pull request |
 | Scope | — a pull request that only touches `mobile/` skips every step below and reports green |
 | Gradle wrapper validation (`setup-gradle`) | `gradle-wrapper.jar` does not match a published Gradle release |
 | `./gradlew unitTest` | a unit test fails — the answer in about 30 s |

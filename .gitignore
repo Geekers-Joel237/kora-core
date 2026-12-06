@@ -47,3 +47,6 @@ out/
 # The release a server runs, written by deploy/kora-deploy.sh
 release.env
 release.env.previous
+# The backup secrets of a server (deploy/*.env.example)
+backup.env
+walg.env

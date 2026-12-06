@@ -4,6 +4,9 @@ umask 077
 
 KORA_HOME=${KORA_HOME:-/opt/kora}
 BACKUP_ENV=${KORA_BACKUP_ENV:-$KORA_HOME/backup.env}
+WALG_ENV=${KORA_WALG_ENV:-$KORA_HOME/walg.env}
+WALG=/usr/local/bin/wal-g
+WALG_RETAIN_FULL=7
 RESTIC_IMAGE=restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
 DUMP_NAME=kora.dump
 RESTIC_HOST=kora
@@ -58,18 +61,45 @@ backup() {
   echo "kora-backup: dump of $(wc -c < "$dump") bytes stored"
 }
 
+base() {
+  postgres_container > /dev/null
+  # shellcheck disable=SC2016
+  compose exec -T postgres sh -c \
+    'PGUSER="$POSTGRES_USER" PGDATABASE="$POSTGRES_DB" exec wal-g backup-push "$PGDATA"' \
+    || fail "kora-backup: the base backup failed"
+  compose exec -T postgres wal-g delete retain FULL "$WALG_RETAIN_FULL" --confirm \
+    || fail "kora-backup: the base backup is stored, but the retention policy failed"
+  echo "kora-backup: base backup stored, the last $WALG_RETAIN_FULL kept"
+}
+
 query() {
-  docker exec "$restore" psql --username=postgres --dbname=kora --no-align --tuples-only \
-    --set=ON_ERROR_STOP=1 --command="$1"
+  docker exec "$1" psql --username="$2" --dbname="$3" --no-align --tuples-only \
+    --set=ON_ERROR_STOP=1 --command="$4"
+}
+
+check_ledger() {
+  migrations=$(query "$1" "$2" "$3" "SELECT count(*) FROM flyway_schema_history WHERE success")
+  entries=$(query "$1" "$2" "$3" "SELECT count(*) FROM ledger_entries")
+  unbalanced=$(query "$1" "$2" "$3" "SELECT count(*) FROM (SELECT transaction_id, currency FROM ledger_entries
+    GROUP BY transaction_id, currency
+    HAVING sum(CASE WHEN type = 'DEBIT' THEN amount ELSE 0 END)
+        <> sum(CASE WHEN type = 'CREDIT' THEN amount ELSE 0 END)) AS unbalanced")
+
+  [ "$migrations" -gt 0 ] || fail "kora-backup: the $4 restore has no applied migration"
+  [ "$unbalanced" -eq 0 ] || fail "kora-backup: the $4 restore has $unbalanced unbalanced transaction(s)"
 }
 
 verify() {
   restic check --read-data-subset=5% --quiet || fail "kora-backup: the repository failed its integrity check"
 
-  image=$(docker inspect --format '{{.Config.Image}}' "$(postgres_container)")
+  production=$(postgres_container)
+  image=$(docker inspect --format '{{.Config.Image}}' "$production")
+  user=$(docker exec "$production" printenv POSTGRES_USER)
+  db=$(docker exec "$production" printenv POSTGRES_DB)
   restore=kora-restore-check-$$
+  pitr=kora-pitr-check-$$
   dump=$(mktemp)
-  trap 'docker rm --force "$restore" > /dev/null 2>&1; rm -f "$dump"' EXIT
+  trap 'docker rm --force "$restore" "$pitr" > /dev/null 2>&1; rm -f "$dump"' EXIT
 
   restic dump --host "$RESTIC_HOST" --tag "$RESTIC_TAG" latest "$DUMP_NAME" > "$dump" \
     || fail "kora-backup: the latest backup could not be read"
@@ -87,18 +117,33 @@ verify() {
   docker exec "$restore" createdb --username=postgres kora
   docker exec -i "$restore" pg_restore --username=postgres --dbname=kora \
     --no-owner --no-acl --exit-on-error < "$dump" || fail "kora-backup: the latest backup does not restore"
+  check_ledger "$restore" postgres kora dump
+  dump_result="dump: $migrations migrations, $entries ledger entries"
 
-  migrations=$(query "SELECT count(*) FROM flyway_schema_history WHERE success")
-  entries=$(query "SELECT count(*) FROM ledger_entries")
-  unbalanced=$(query "SELECT count(*) FROM (SELECT transaction_id, currency FROM ledger_entries
-    GROUP BY transaction_id, currency
-    HAVING sum(CASE WHEN type = 'DEBIT' THEN amount ELSE 0 END)
-        <> sum(CASE WHEN type = 'CREDIT' THEN amount ELSE 0 END)) AS unbalanced")
+  # shellcheck disable=SC2016
+  docker run --detach --name "$pitr" --env-file "$WALG_ENV" \
+    -v "$WALG:$WALG:ro" --tmpfs /var/lib/postgresql/data --entrypoint sh "$image" -c '
+      wal-g backup-fetch "$PGDATA" LATEST &&
+      touch "$PGDATA/recovery.signal" &&
+      chown -R postgres:postgres "$PGDATA" && chmod 700 "$PGDATA" &&
+      exec docker-entrypoint.sh postgres -c archive_mode=off \
+        -c "restore_command=wal-g wal-fetch %f %p" -c recovery_target_action=promote' > /dev/null
 
-  [ "$migrations" -gt 0 ] || fail "kora-backup: the restored database has no applied migration"
-  [ "$unbalanced" -eq 0 ] || fail "kora-backup: the restored ledger has $unbalanced unbalanced transaction(s)"
+  waited=0
+  until [ "$(query "$pitr" "$user" "$db" "SELECT NOT pg_is_in_recovery()" 2>/dev/null)" = "t" ]; do
+    if [ "$(docker inspect --format '{{.State.Running}}' "$pitr")" != "true" ]; then
+      docker logs --tail 20 "$pitr" >&2
+      fail "kora-backup: the latest base backup and its WAL do not restore"
+    fi
+    waited=$((waited + 1))
+    [ "$waited" -le 900 ] || fail "kora-backup: the point-in-time restore did not finish replaying the WAL"
+    sleep 1
+  done
+  check_ledger "$pitr" "$user" "$db" point-in-time
+  latest=$(query "$pitr" "$user" "$db" "SELECT coalesce(to_char(max(created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI UTC'), 'none') FROM ledger_entries")
+  pitr_result="point in time: $migrations migrations, $entries ledger entries, latest entry $latest"
 
-  result="restore verified: $migrations migrations, $entries ledger entries, every transaction balanced"
+  result="restores verified, every transaction balanced — $dump_result; $pitr_result"
   echo "kora-backup: $result"
   notify "✅ $result"
 }
@@ -106,6 +151,7 @@ verify() {
 case "${1:-}" in
   init)   restic init ;;
   backup) backup ;;
+  base)   base ;;
   verify) verify ;;
-  *)      echo "usage: kora-backup init|backup|verify" >&2; exit 2 ;;
+  *)      echo "usage: kora-backup init|backup|base|verify" >&2; exit 2 ;;
 esac

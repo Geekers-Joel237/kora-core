@@ -110,6 +110,9 @@ is fixed forward.
 
 ## 7. Preparing the server, once
 
+The full sequence, from a new VPS to the first deployment, is the tracking sheet
+[server-setup.md](./server-setup.md). This section keeps what is specific to Kora.
+
 On the VPS, as root:
 
 ```bash
@@ -148,12 +151,24 @@ Package settings*): the server pulls it without credentials.
 
 ## 8. Backups
 
+Two kinds of backup, which fail in different ways (ADR-014, ADR-015):
+
+- **Continuous WAL archiving, through WAL-G.** PostgreSQL hands every WAL segment to
+  `wal-g wal-push` as soon as it is full, or after 60 s at most (`archive_timeout`): compressed,
+  encrypted with libsodium on the server, sent to Backblaze B2 under `kora-wal`. Replayed over a
+  nightly base backup, the segments bring the database back to any instant of the last seven
+  days, losing about a minute at worst. `docker-compose.prod.yml` sets the archiving up; the
+  binary is installed on the host and mounted read-only.
+- **A nightly logical dump, through restic.** It restores into any PostgreSQL version and does
+  not depend on the archive chain; it keeps a year of history.
+
 `deploy/kora-backup.sh`, run by systemd timers as `kora-deploy`:
 
 | Timer | When | Does |
 |---|---|---|
+| `kora-backup-base.timer` | every night, 01:30 | `wal-g backup-push` inside the PostgreSQL container: the base backup the archived WAL is replayed over. Keeps the last 7, and the WAL they need |
 | `kora-backup.timer` | every night, 02:30 | `pg_dump` from the PostgreSQL container into a temporary file, then into **restic**: encrypted with AES-256 on the server, deduplicated, sent to Backblaze B2. Keeps 7 daily, 4 weekly, 12 monthly backups |
-| `kora-backup-verify.timer` | every Sunday, 04:00 | `restic check` on 5 % of the data; restores the latest backup into a throwaway PostgreSQL, the production image with its data in memory; fails unless migrations are recorded and **every transaction of the ledger balances**, debits equal to credits per currency |
+| `kora-backup-verify.timer` | every Sunday, 04:00 | `restic check` on 5 % of the data; restores the latest dump into a throwaway PostgreSQL, the production image with its data in memory; then the latest base backup into another, replaying every archived segment, with `archive_mode=off` so it never writes to the archive. Fails unless, in both, migrations are recorded and **every transaction of the ledger balances**, debits equal to credits per currency. The result names the latest ledger entry the replay reached |
 
 A failure, and the weekly result, are posted to Discord when `DISCORD_WEBHOOK_URL` is set in
 `backup.env`. `systemctl list-timers 'kora-*'` and `journalctl -u kora-backup` show the rest.
@@ -161,8 +176,8 @@ A failure, and the weekly result, are posted to Discord when `DISCORD_WEBHOOK_UR
 The dump goes through a file, not a pipe: a `pg_dump` that fails half-way would otherwise leave
 restic storing a truncated backup as a success. Nothing is sent unless `pg_dump` finished.
 
-The worst case loses the day since the last backup. Continuous WAL archiving (WAL-G), which
-narrows it to about a minute and restores to any instant, comes before real volumes (ADR-014).
+`pg_stat_archiver` shows whether archiving keeps up: a growing `failed_count` means segments are
+piling up on the server's disk.
 
 **Setting it up**, once:
 
@@ -172,22 +187,30 @@ narrows it to about a minute and restores to any instant, comes before real volu
 2. `/opt/kora/backup.env` from `deploy/backup.env.example`, mode 600, owned by `kora-deploy`.
    **Store `RESTIC_PASSWORD` in a password manager too**: the backups are unreadable without it,
    and it is lost with the server.
-3. As root:
+3. WAL-G and `/opt/kora/walg.env`: `server-setup.md`, phase 10. **Store `WALG_LIBSODIUM_KEY` in
+   the password manager too.**
+4. As root:
 
    ```bash
    install -o root -g root -m 755 /opt/kora/deploy/kora-backup.sh /usr/local/bin/kora-backup
    install -m 644 /opt/kora/deploy/systemd/kora-backup*.{service,timer} /etc/systemd/system/
    sudo -u kora-deploy kora-backup init
-   systemctl daemon-reload && systemctl enable --now kora-backup.timer kora-backup-verify.timer
-   systemctl start kora-backup.service && systemctl start kora-backup-verify.service
+   systemctl daemon-reload
+   systemctl enable --now kora-backup-base.timer kora-backup.timer kora-backup-verify.timer
+   systemctl start kora-backup-base.service kora-backup.service && systemctl start kora-backup-verify.service
    ```
 
-   The last two lines prove the chain at once rather than on the first night.
+   The last line proves the chain at once rather than on the first night.
 
-## 9. Restoring after losing the server
+## 9. Restoring
 
-1. Prepare a new server (§7). Restore `/opt/kora/.env` and `/opt/kora/backup.env` from the
-   password manager.
+### 9.1 After losing the server, from the latest dump
+
+The simplest path, and the one that does not depend on the archive. To lose less than a day,
+follow §9.2 on the new server instead.
+
+1. Prepare a new server (§7). Restore `/opt/kora/.env`, `/opt/kora/backup.env` and
+   `/opt/kora/walg.env` from the password manager, and install WAL-G (`server-setup.md` §10.1).
 2. Start PostgreSQL alone, on a fresh volume: its init script creates `kora_migration` and
    `kora_app` from `.env`.
 
@@ -214,8 +237,48 @@ PostgreSQL initialised by the production role script: `ledger_entries` owned by
 `kora_migration`, `kora_app` holding only `INSERT` and `SELECT` on it, the append-only trigger in
 place, eight migrations recorded.
 
+### 9.2 To an instant, from the archive
+
+After a deletion, a corruption or a bad release, back to just before it — or, with no target, to
+the last archived segment. The database is replaced: what was written after the target is lost,
+so the current volume is kept aside first.
+
+```bash
+cd /opt/kora
+C="docker compose --env-file .env --env-file release.env -f docker-compose.yml -f docker-compose.prod.yml"
+$C stop caddy app postgres
+docker run --rm -v kora_postgres-data:/from -v kora_postgres-data-before-restore:/to debian:trixie-slim cp -a /from/. /to/
+$C run --rm -T --no-deps --entrypoint sh postgres -c '
+  rm -rf "$PGDATA"/* &&
+  wal-g backup-fetch "$PGDATA" LATEST &&
+  touch "$PGDATA/recovery.signal" &&
+  cat >> "$PGDATA/postgresql.auto.conf" &&
+  chown -R postgres:postgres "$PGDATA"' <<'EOF'
+restore_command = 'wal-g wal-fetch %f %p'
+recovery_target_time = '2026-12-06 14:05:00+00'
+recovery_target_action = 'promote'
+EOF
+$C up -d postgres
+$C logs -f postgres     # until "archive recovery complete"; Ctrl+C
+```
+
+- `LATEST` is the newest base backup; for a target older than it, `wal-g backup-list` names the
+  one to take instead — the last one finished before the target.
+- Without the `recovery_target_time` line, the replay goes to the end of the archive.
+- The volume name is the Compose project's, `kora_` from `/opt/kora`; `docker volume ls` shows it.
+
+Then check the ledger, remove the recovery settings, take a base backup at once — the database
+now lives on a new timeline — and start the rest:
+
+```bash
+$C exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT max(created_at) FROM ledger_entries" -c "ALTER SYSTEM RESET restore_command" -c "ALTER SYSTEM RESET recovery_target_time" -c "ALTER SYSTEM RESET recovery_target_action"'
+sudo systemctl start kora-backup-base.service
+$C up -d --wait
+```
+
+Once the restored database is trusted, `docker volume rm kora_postgres-data-before-restore`.
+
 ## 10. Not done yet
 
-- Continuous WAL archiving and point-in-time recovery (WAL-G).
 - Zero-downtime deployment: one instance means about one failed request during a restart.
-- Moving `harden-runner` from audit to block once its observed egress is stable.
+- `harden-runner` blocks every job's egress but the deploy job's, still in audit: its one destination is the server's address, which this public repository does not name, and it runs no third-party code.

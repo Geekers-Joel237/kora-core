@@ -1,7 +1,7 @@
 # ADR-014 — Nightly Encrypted Backups, Checked by Restoring Them
 
 **Date**: 2026-12-06
-**Status**: Accepted
+**Status**: Accepted; its deferral of WAL-G is closed by ADR-015
 **Authors**: Kora Core Engineering — Ivan Joël Tchatchoua Bayon
 **Related**: ADR-001 — Immutable ledger · ADR-012 — The server stack ·
 `docs/development/deployment.md` §8, §9

@@ -12,6 +12,7 @@ Where everything is, by what you want to do.
 | [development/database.md](./development/database.md) | write a migration, constrain an enum column, understand the database roles |
 | [development/ci.md](./development/ci.md) | know what a pull request must pass, and how SonarQube Cloud is set up |
 | [development/deployment.md](./development/deployment.md) | build the image, run the production stack, deploy a release, back up and restore the database |
+| [development/server-setup.md](./development/server-setup.md) | build the production server from scratch, step by step, to the first deployment |
 | [development/troubleshooting.md](./development/troubleshooting.md) | fix what usually goes wrong |
 
 ## Understand the design

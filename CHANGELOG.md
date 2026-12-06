@@ -3,6 +3,25 @@
 Releases of the Kora Core API, tagged `api/vX.Y.Z` on `main` (`CONTRIBUTING.md` §3). The mobile app
 is released on its own line, `mobile/vX.Y.Z`.
 
+## api/v0.4.0 — 2026-12-06
+
+Operations only: no change to the API or the database schema. **Deploying it is not the usual
+approval alone**: PostgreSQL changes image, and phase 10 of `docs/development/server-setup.md` is
+followed in its order — WAL-G and `walg.env` on the server, the switch and the reindex with the
+application stopped, and only then the approval.
+
+### Delivery
+
+- Point-in-time recovery: every WAL segment archived by WAL-G within a minute, encrypted, to
+  Backblaze B2; a base backup every night, seven kept; the weekly check replays the archive too
+  (ADR-015).
+- PostgreSQL moves from the Alpine to the Debian image, the same 17.7: WAL-G is built for glibc.
+  An existing volume is reindexed once, the application stopped (`docs/development/server-setup.md`
+  §10.3).
+- Every CI job but the deployment blocks outbound traffic outside its own allow-list.
+- The server setup, from a new VPS to the first deployment, as a step-by-step runbook
+  (`docs/development/server-setup.md`).
+
 ## api/v0.3.0 — 2026-12-06
 
 The first release of the API, and the first deployed to production. It carries roadmap Steps 0, 1
