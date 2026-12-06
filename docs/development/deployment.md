@@ -221,4 +221,4 @@ place, eight migrations recorded.
 
 - Continuous WAL archiving and point-in-time recovery (WAL-G).
 - Zero-downtime deployment: one instance means about one failed request during a restart.
-- Moving `harden-runner` from audit to block once its observed egress is stable.
+- `harden-runner` blocks every job's egress but the deploy job's, still in audit: its one destination is the server's address, which this public repository does not name, and it runs no third-party code.
