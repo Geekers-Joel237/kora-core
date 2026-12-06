@@ -41,6 +41,9 @@ need a PostgreSQL image of our own.
   `reindexdb`, the row after. The switch is made with the application stopped, and the database
   serves again only once reindexed (`server-setup.md` §10.3). A development volume created under
   Alpine is reindexed the same way, or recreated.
+- The Debian image ships no certificate authorities: WAL-G borrows the host's bundle, mounted
+  read-only, kept current by Ubuntu's updates. Without it, no TLS connection to B2 — found at the
+  first deployment, fixed by `api/v0.4.1`.
 - If archiving fails, PostgreSQL keeps the segments on its disk and retries; a long outage of the
   storage fills the volume. `pg_stat_archiver` shows the failures.
 - Storage grows with the write volume: about 16 MB per full segment before compression, seven

@@ -3,6 +3,17 @@
 Releases of the Kora Core API, tagged `api/vX.Y.Z` on `main` (`CONTRIBUTING.md` §3). The mobile app
 is released on its own line, `mobile/vX.Y.Z`.
 
+## api/v0.4.1 — 2026-12-06
+
+### Fixed
+
+- WAL-G could not reach Backblaze B2: the Debian PostgreSQL image ships no certificate
+  authorities, so every TLS connection failed and nothing was archived. The PostgreSQL container
+  and the weekly restore check now mount the host's bundle read-only (ADR-015).
+
+Deployed with the usual approval: PostgreSQL is recreated with the new mount, on the same image
+and volume, so no reindex.
+
 ## api/v0.4.0 — 2026-12-06
 
 Operations only: no change to the API or the database schema. **Deploying it is not the usual
