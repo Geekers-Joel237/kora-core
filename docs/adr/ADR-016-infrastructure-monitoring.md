@@ -41,7 +41,7 @@ centralised logs without PII and access-controlled dashboards (Step 10).
 | **A public `/health`**, rewritten by Caddy to `/actuator/health/readiness` | probing `/` | The external probe needs an answer that means *ready*. It returns `{"status":"UP"}` or 503 and no detail; `/actuator/**` stays closed |
 | **Alert rules as Prometheus rule files in the repository, tested by `promtool test rules` in CI** | rules written in Grafana's interface | A rule is code: reviewed in a diff, tested, and portable to any Prometheus-compatible store. CI also checks the Alertmanager configuration with `amtool` and the agent's with `alloy validate` |
 | **Alerts to their own Discord channel**, `#kora-alerts`, critical at once, warnings grouped | the deployments' channel | An alert must not drown in release notices |
-| **The machine's dashboard is the community's *Node Exporter Full*; the services' one is ours** | writing both | The machine is the same on every Linux server; the services are Kora's |
+| **Both dashboards in the repository**, *Kora — Machine* and *Kora — Services*, on the same labels and thresholds as the alerts | the community's *Node Exporter Full* for the machine | A generic dashboard has some thirty panels for any server, its own variables and none of Kora's labels or thresholds; a level held to a reviewed file for its rules and not for its view drifts. The community one stays importable beside it |
 
 ## Consequences
 
@@ -81,7 +81,7 @@ Each phase gives its goal and how it is checked. The server steps, with their co
 | 2. Level 1 | repository | the host: CPU with steal, memory and pressure, disks, network, clock | `up{job="node"} == 1`; under 1 500 series | ☐ |
 | 3. Level 2 | repository | containers, application readiness, PostgreSQL and its WAL archive, Caddy, backups, the agent itself | each job `up == 1`; under 4 000 series in all | ☐ |
 | 4. Alerts | repository + Grafana Cloud | 24 rules, tested; the Discord receiver; the external probe `kora-health` | CI green; a test alert reaches `#kora-alerts` | ☐ |
-| 5. Dashboards | Grafana Cloud | *Kora — Services* from the repository; *Node Exporter Full* imported | opened from a phone | ☐ |
+| 5. Dashboards | Grafana Cloud | *Kora — Machine* and *Kora — Services*, from the repository | opened from a phone | ☐ |
 | 6. Documentation | repository | `monitoring.md`, `server-setup.md` phase 11, the runbook, the deployment diagram | — | ☐ |
 | 7. Prove every alert | server | each alert fired once, end to end (`monitoring.md` §6) | every row of the table ticked | ☐ |
 

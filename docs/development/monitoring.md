@@ -11,7 +11,7 @@ building it on the server is [server-setup.md](./server-setup.md) phase 11; acti
 VPS                                                       Grafana Cloud (free tier)
 ├─ kora-alloy  ── remote_write, every 30 s ──────────►   ├─ metrics, 14 days
 │   ├─ the host            /host/proc, /host/sys, /       ├─ 24 alert rules ─► Alertmanager ─► Discord #kora-alerts
-│   ├─ textfiles           /var/lib/kora-metrics          ├─ dashboards: Kora — Services, Node Exporter Full
+│   ├─ textfiles           /var/lib/kora-metrics          ├─ dashboards: Kora — Machine, Kora — Services
 │   ├─ app readiness       10.250.0.20:SERVER_PORT        └─ the external probe kora-health ─► https://<API_DOMAIN>/health
 │   ├─ PostgreSQL          10.250.0.10:5432, kora_monitor
 │   └─ Caddy               10.250.0.30:9180/metrics
@@ -26,7 +26,8 @@ VPS                                                       Grafana Cloud (free ti
 | `monitoring/rules/kora-infrastructure.yaml` | the alert rules |
 | `monitoring/rules/tests/` | their `promtool` tests |
 | `monitoring/alertmanager.yaml` | the routing to Discord, the webhook left as a placeholder |
-| `monitoring/dashboards/kora-services.json` | the services' dashboard |
+| `monitoring/dashboards/kora-machine.json` | level 1: the machine's dashboard |
+| `monitoring/dashboards/kora-services.json` | level 2: the services' dashboard |
 | `deploy/kora-container-metrics.sh`, `deploy/systemd/kora-container-metrics.*` | the containers' state, written for the agent |
 
 Every series carries `host="kora-prod"`, added when it is sent; the external probe's carry
@@ -65,7 +66,7 @@ Grafana Cloud shows the count; `topk(10, count by (__name__) ({host="kora-prod"}
 - **Kora — Services**: a status row on top — the API from outside, the application, PostgreSQL,
   Caddy's upstream, the WAL archive, the containers, the age of the backups — then a section per
   service.
-- **Node Exporter Full** (grafana.com dashboard 1860): the machine.
+- **Kora — Machine**: a status row — the agent, CPU used and stolen, load per CPU, memory, root disk, clock, uptime — then CPU, memory, disk and network in detail. The community's *Node Exporter Full* (grafana.com 1860) can be imported beside it for anything it does not show.
 
 Both open from a phone at the stack's address, behind Grafana's login. Nothing on the server
 serves them.

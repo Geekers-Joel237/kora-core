@@ -14,7 +14,7 @@ by hand right before the approval, because `kora-net` changes subnet.
 
 - Production monitoring, levels 1 and 2: the machine and each service, collected by Grafana
   Alloy and sent to Grafana Cloud; 24 alert rules, tested by `promtool` in CI, routed to Discord;
-  an external probe of the new public `/health`; the dashboard *Kora — Services* (ADR-016,
+  an external probe of the new public `/health`; the dashboards *Kora — Machine* and *Kora — Services* (ADR-016,
   `docs/development/monitoring.md`).
 - A `kora_monitor` database role, member of `pg_monitor`, which reads statistics and never a row.
 - The containers on `kora-net` at fixed addresses; Caddy serves its metrics on an internal port.

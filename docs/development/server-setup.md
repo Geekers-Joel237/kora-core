@@ -1093,8 +1093,8 @@ an hour, `KoraBackupNeverRecorded` if a backup step has not run since 11.4.
 1. *Testing & synthetics > Synthetics > Add check*, HTTP: job name **`kora-health`**, target
    `https://<API_DOMAIN>/health`, every 2 minutes, two probes in Europe, valid status 200. About
    43 000 executions a month: check it against the free tier's quota shown there.
-2. *Dashboards > New > Import*: `monitoring/dashboards/kora-services.json`, then the ID `1860`
-   (*Node Exporter Full*), both on the stack's Prometheus data source.
+2. *Dashboards > New > Import*: `monitoring/dashboards/kora-machine.json`, then `kora-services.json`,
+   both on the stack's Prometheus data source.
 
 **Check.** `probe_success{job="kora-health"}` is 1 from both probes; *Kora — Services*' status row
 is green, opened from your phone.
