@@ -188,9 +188,109 @@ jobs:
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" \
             "$VPS_SSH_USER@$VPS_HOST" "deploy $TAG $DIGEST"
 
+  monitoring:
+    name: Load the monitoring into Grafana Cloud
+    needs: deploy
+    if: always() && needs.deploy.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: grafana-cloud
+    permissions:
+      contents: read
+    env:
+      MIMIRTOOL: grafana/mimirtool:3.2.7@sha256:bd942080e5fb5adfda4c245193893d1588f83b818cdff15e6e11512e5caa7b4b
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            *.actions.githubusercontent.com:443
+            registry-1.docker.io:443
+            auth.docker.io:443
+            production.cloudflare.docker.com:443
+            production.cloudfront.docker.com:443
+            docker-images-prod.s3.dualstack.us-east-1.amazonaws.com:443
+            *.grafana.net:443
+
+      - name: Check out the release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check every secret is set
+        env:
+          GRAFANA_CLOUD_PROMETHEUS_URL: ${{ secrets.GRAFANA_CLOUD_PROMETHEUS_URL }}
+          GRAFANA_CLOUD_PROMETHEUS_USER: ${{ secrets.GRAFANA_CLOUD_PROMETHEUS_USER }}
+          GRAFANA_CLOUD_ALERTMANAGER_URL: ${{ secrets.GRAFANA_CLOUD_ALERTMANAGER_URL }}
+          GRAFANA_CLOUD_ALERTMANAGER_USER: ${{ secrets.GRAFANA_CLOUD_ALERTMANAGER_USER }}
+          GRAFANA_CLOUD_RULES_TOKEN: ${{ secrets.GRAFANA_CLOUD_RULES_TOKEN }}
+          DISCORD_ALERTS_WEBHOOK_URL: ${{ secrets.DISCORD_ALERTS_WEBHOOK_URL }}
+          GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+          GRAFANA_DASHBOARDS_TOKEN: ${{ secrets.GRAFANA_DASHBOARDS_TOKEN }}
+        run: |
+          missing=""
+          for name in GRAFANA_CLOUD_PROMETHEUS_URL GRAFANA_CLOUD_PROMETHEUS_USER \
+                      GRAFANA_CLOUD_ALERTMANAGER_URL GRAFANA_CLOUD_ALERTMANAGER_USER \
+                      GRAFANA_CLOUD_RULES_TOKEN DISCORD_ALERTS_WEBHOOK_URL \
+                      GRAFANA_URL GRAFANA_DASHBOARDS_TOKEN; do
+            eval "value=\${$name:-}"
+            [ -n "$value" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing in the environment grafana-cloud:$missing"
+            exit 1
+          fi
+
+      - name: Sync the alert rules
+        env:
+          MIMIR_ADDRESS: ${{ secrets.GRAFANA_CLOUD_PROMETHEUS_URL }}
+          MIMIR_TENANT_ID: ${{ secrets.GRAFANA_CLOUD_PROMETHEUS_USER }}
+          MIMIR_API_KEY: ${{ secrets.GRAFANA_CLOUD_RULES_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/rules"
+          { echo "namespace: kora"; cat monitoring/rules/kora-infrastructure.yaml; } > "$RUNNER_TEMP/rules/kora.yaml"
+          docker run --rm -e MIMIR_ADDRESS -e MIMIR_TENANT_ID -e MIMIR_API_KEY \
+            -v "$RUNNER_TEMP/rules:/rules:ro" "$MIMIRTOOL" \
+            rules sync --namespaces=kora /rules/kora.yaml
+
+      - name: Load the alert routing
+        env:
+          MIMIR_ADDRESS: ${{ secrets.GRAFANA_CLOUD_ALERTMANAGER_URL }}
+          MIMIR_TENANT_ID: ${{ secrets.GRAFANA_CLOUD_ALERTMANAGER_USER }}
+          MIMIR_API_KEY: ${{ secrets.GRAFANA_CLOUD_RULES_TOKEN }}
+          DISCORD_ALERTS_WEBHOOK_URL: ${{ secrets.DISCORD_ALERTS_WEBHOOK_URL }}
+        run: |
+          umask 077
+          dir="$RUNNER_TEMP/alertmanager"
+          mkdir -p "$dir"
+          trap 'rm -rf "$dir"' EXIT
+          perl -pe 's/<DISCORD_ALERTS_WEBHOOK_URL>/$ENV{DISCORD_ALERTS_WEBHOOK_URL}/g' \
+            monitoring/alertmanager.yaml > "$dir/alertmanager.yaml"
+          docker run --rm -e MIMIR_ADDRESS -e MIMIR_TENANT_ID -e MIMIR_API_KEY \
+            -v "$dir:/alertmanager:ro" "$MIMIRTOOL" \
+            alertmanager load /alertmanager/alertmanager.yaml
+
+      - name: Import the dashboards
+        env:
+          GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+          GRAFANA_DASHBOARDS_TOKEN: ${{ secrets.GRAFANA_DASHBOARDS_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          for file in monitoring/dashboards/*.json; do
+            jq --arg tag "$TAG" '{ dashboard: (. | del(.id)), overwrite: true, message: ("Release " + $tag) }' "$file" \
+              | curl --fail-with-body --silent --show-error --max-time 30 \
+                  -H "Authorization: Bearer $GRAFANA_DASHBOARDS_TOKEN" \
+                  -H "Content-Type: application/json" \
+                  --data-binary @- "${GRAFANA_URL%/}/api/dashboards/db" > /dev/null
+            echo "Imported $file"
+          done
+
   notify:
     name: Discord notification
-    needs: [ image, deploy ]
+    needs: [ image, deploy, monitoring ]
     if: always() && needs.deploy.result != 'cancelled'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -208,6 +308,7 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           RESULT: ${{ needs.deploy.result }}
+          MONITORING: ${{ needs.monitoring.result }}
           TAG: ${{ github.ref_name }}
           ACTOR: ${{ github.actor }}
           REPOSITORY: ${{ github.repository }}
@@ -217,9 +318,10 @@ jobs:
             echo "No DISCORD_WEBHOOK_URL secret: nothing sent."
             exit 0
           fi
-          case "$RESULT" in
-            success) color=3066993;  title="🚀 $TAG deployed to production" ;;
-            *)       color=15158332; title="❌ $TAG not deployed ($RESULT)" ;;
+          case "$RESULT/$MONITORING" in
+            success/success) color=3066993;  title="🚀 $TAG deployed to production" ;;
+            success/*)       color=15105570; title="⚠️ $TAG deployed, its monitoring not loaded ($MONITORING)" ;;
+            *)               color=15158332; title="❌ $TAG not deployed ($RESULT)" ;;
           esac
           payload=$(jq -n \
             --arg title "$title" --arg url "$RUN_URL" --argjson color "$color" \
