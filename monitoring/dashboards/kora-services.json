@@ -1284,5 +1284,13 @@
         "overrides": []
       }
     }
+  ],
+  "links": [
+    {
+      "title": "Kora — Machine",
+      "type": "link",
+      "url": "/d/kora-machine",
+      "icon": "dashboard"
+    }
   ]
 }
