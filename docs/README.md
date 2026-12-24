@@ -13,6 +13,8 @@ Where everything is, by what you want to do.
 | [development/ci.md](./development/ci.md) | know what a pull request must pass, and how SonarQube Cloud is set up |
 | [development/deployment.md](./development/deployment.md) | build the image, run the production stack, deploy a release, back up and restore the database |
 | [development/server-setup.md](./development/server-setup.md) | build the production server from scratch, step by step, to the first deployment |
+| [development/monitoring.md](./development/monitoring.md) | read the state of production, act on an alert, add and test a rule, silence alerts during a load test |
+| [development/incident-response.md](./development/incident-response.md) | act on a production incident: from a symptom to a procedure, money after an incident, rotating secrets, the post-mortem |
 | [development/troubleshooting.md](./development/troubleshooting.md) | fix what usually goes wrong |
 
 ## Understand the design
@@ -20,6 +22,7 @@ Where everything is, by what you want to do.
 | Document | Read it to |
 |---|---|
 | [architecture/sequence-diagrams.md](./architecture/sequence-diagrams.md) | follow a request through the layers: the command road, cash-out, cash-in, transfer, reads, authentication, the expiry job |
+| [architecture/deployment-diagram.md](./architecture/deployment-diagram.md) | see where Kora runs in production: the VPS and its containers, the road from a tag to the server, the backups and their weekly check |
 | [engineering-standards.md](./engineering-standards.md) | the principles, the definition of done, the testing strategy, the architecture and the conventions |
 | [../CLAUDE.md](../CLAUDE.md) | the invariants, the domain vocabulary and the rules a review applies to a diff |
 | [adr/](./adr/README.md) | every significant decision, and what it cost |

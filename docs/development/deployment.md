@@ -29,11 +29,13 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --wait
 
 | Service | Published | Notes |
 |---|---|---|
-| `postgres` | nothing | reached on the `kora` network as `postgres` |
-| `app` | nothing | `KORA_IMAGE`; only the variables it reads, never the whole `.env`; read-only root, `/tmp` in memory, no capability, 1.5 GB |
-| `caddy` | 80, 443/tcp, 443/udp | TLS from Let's Encrypt for `KORA_DOMAIN`; HSTS; `/actuator/**` and `/test/**` answer 404 |
+| `postgres` | nothing | reached on the `kora` network as `postgres`, at `10.250.0.10` |
+| `app` | nothing | `KORA_IMAGE`; only the variables it reads, never the whole `.env`; read-only root, `/tmp` in memory, no capability, 1.5 GB; at `10.250.0.20` |
+| `caddy` | 80, 443/tcp, 443/udp | TLS from Let's Encrypt for `KORA_DOMAIN`; HSTS; `/health` answers readiness, `/actuator/**` and `/test/**` 404; its metrics on `:9180`, unpublished; at `10.250.0.30` |
+| `alloy` | nothing | the monitoring agent, in the host's network namespace, its interface on loopback; reads the host read-only, sends to Grafana Cloud; 256 MB, half a CPU ([monitoring.md](./monitoring.md)) |
 
-Start order is enforced: `app` waits for a healthy `postgres`, `caddy` for a healthy `app`.
+Start order is enforced: `app` waits for a healthy `postgres`, `caddy` for a healthy `app`. The
+addresses on `kora-net` are fixed so that the agent can reach each container (ADR-016).
 
 ## 3. The server's `.env`
 
@@ -203,6 +205,9 @@ piling up on the server's disk.
    The last line proves the chain at once rather than on the first night.
 
 ## 9. Restoring
+
+Which restore an incident calls for, and what to check before serving again, is in
+[incident-response.md](./incident-response.md).
 
 ### 9.1 After losing the server, from the latest dump
 

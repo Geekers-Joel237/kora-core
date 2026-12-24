@@ -37,6 +37,7 @@ it. Tick it once the check passes. The reasons behind the design are in
 | [8. First deployment](#8-first-deployment) | `api/v0.3.0` in production, checked from outside | ☐ |
 | [9. Backups](#9-backups) | the ledger survives the loss of the server | ☐ |
 | [10. Point-in-time recovery](#10-point-in-time-recovery) | at most a minute lost; back to any instant of the last week | ☐ |
+| [11. Monitoring](#11-monitoring) | the machine and each service watched from outside; an alert in Discord within minutes | ☐ |
 
 ---
 
@@ -901,6 +902,212 @@ sudo journalctl -u kora-backup-base -u kora-backup-verify --since today
 **Check.** The journal shows *base backup stored*, then *restores verified, every transaction
 balanced — dump: …; point in time: …, latest entry …*; `systemctl list-timers 'kora-*'` shows
 three timers.
+
+- [ ] Done
+
+---
+
+## 11. Monitoring
+
+**Goal of the phase.** The machine and each of its services watched from outside the server, an
+alert in Discord within minutes (ADR-016, [monitoring.md](./monitoring.md)). It comes with the
+first release carrying `monitoring/`. **The order matters**: 11.1 to 11.4 before approving that
+release, 11.5 right before it — without `alloy.env` the new stack does not start.
+
+### 11.1 [Grafana Cloud + Discord] The accounts
+
+**Goal.** Where the metrics, the alerts and the dashboards live, and where an alert arrives.
+
+**Do.**
+
+1. **[Grafana Cloud]** `grafana.com`: an account, then a stack in a European region. The account
+   opens on a 14-day trial of the paid plan and falls back to the free tier: nothing relies on the
+   trial.
+2. **[Grafana Cloud]** *Administration > Access policies*, two policies, one token each:
+
+   | Policy | Scopes | Token kept |
+   |---|---|---|
+   | `kora-alloy` | `metrics:write` | on the server, step 11.3 |
+   | `kora-rules` | `metrics:read`, `rules:read`, `rules:write`, `alerts:read`, `alerts:write` | on your PC |
+
+3. **[Grafana Cloud]** From the stack's page, note: the Prometheus URL and user id, the
+   remote-write URL, the Alertmanager URL and user id.
+4. **[Discord]** A channel `#kora-alerts`, a webhook on it.
+
+Everything → password manager, entry **Kora — monitoring**.
+
+**Check.** **[PC]**
+`Invoke-RestMethod -Method Post -ContentType 'application/json' -Body '{"content":"test"}' <WEBHOOK_URL>`
+posts in `#kora-alerts`.
+
+- [ ] Done
+
+### 11.2 [Server] The monitoring role's password
+
+**Goal.** `kora_monitor` gets a password of its own before the release that creates it.
+
+**Do.** **[Server]** `openssl rand -hex 16` → password manager. Then
+`sudo -u kora-deploy nano /opt/kora/.env`, and add:
+
+```
+POSTGRES_MONITOR_USER=kora_monitor
+POSTGRES_MONITOR_PASSWORD=<the value>
+```
+
+**Check.** `sudo -u kora-deploy grep -c '^POSTGRES_MONITOR_' /opt/kora/.env` answers `2`.
+
+- [ ] Done
+
+### 11.3 [Server] `alloy.env`
+
+**Goal.** The agent's only secret, beside the others.
+
+**Do.** **[Server]**
+
+```bash
+sudo -iu kora-deploy
+cd /opt/kora
+(umask 077; cat > alloy.env) <<'END'
+GRAFANA_CLOUD_PROMETHEUS_URL=<REMOTE_WRITE_URL>
+GRAFANA_CLOUD_PROMETHEUS_USER=<PROMETHEUS_USER>
+GRAFANA_CLOUD_TOKEN=<KORA_ALLOY_TOKEN>
+END
+exit
+```
+
+The keys are those of `deploy/alloy.env.example`.
+
+**Check.** `sudo ls -l /opt/kora/alloy.env`: `-rw-------`, owned by `kora-deploy`.
+
+- [ ] Done
+
+### 11.4 [Server] The textfiles: backups and containers
+
+**Goal.** The backups say when they last succeeded; the containers' state is written every 15 s.
+
+**Do.** Once the release's tag exists — the scripts come from it:
+
+**[Server]**
+
+```bash
+cd /opt/kora && sudo -u kora-deploy git fetch --tags
+TAG=api/vX.Y.Z
+sudo install -d -o kora-deploy -g kora-deploy -m 755 /var/lib/kora-metrics
+for script in kora-backup kora-container-metrics; do
+  sudo -u kora-deploy git show "$TAG:deploy/$script.sh" > "/tmp/$script"
+  sudo install -o root -g root -m 755 "/tmp/$script" "/usr/local/bin/$script" && rm "/tmp/$script"
+done
+for unit in kora-container-metrics.service kora-container-metrics.timer; do
+  sudo -u kora-deploy git show "$TAG:deploy/systemd/$unit" | sudo tee "/etc/systemd/system/$unit" > /dev/null
+done
+sudo systemctl daemon-reload
+sudo systemctl enable --now kora-container-metrics.timer
+sudo systemctl start kora-backup.service
+```
+
+**Check.** `ls -l /var/lib/kora-metrics` shows `kora-containers.prom`, refreshed every 15 s, and
+`kora-backup-dump.prom`; both `-rw-r--r--`.
+
+- [ ] Done
+
+### 11.5 [Server + GitHub] The network, then the release
+
+**Goal.** `kora-net` takes its fixed subnet. `kora-deploy` only runs `up`, which cannot change an
+existing network's addressing: the stack is stopped first, by hand.
+
+**Do.** Outside usage hours, with the deployment of the release waiting for approval:
+
+**[Server]**
+
+```bash
+sudo -iu kora-deploy
+cd /opt/kora
+docker compose --env-file .env --env-file release.env -f docker-compose.yml -f docker-compose.prod.yml down
+exit
+```
+
+Volumes stay. Then **[GitHub]** approve the deployment at once: the release creates the network
+and starts the stack, the agent with it.
+
+**Check.** *Deploy to production* green; `docker network inspect kora-net` shows `10.250.0.0/24`
+and the three addresses; the downtime, from `down` to green, noted in the log.
+
+- [ ] Done
+
+### 11.6 [Server] `kora_monitor` on the existing volume
+
+**Goal.** The role exists: the role script runs only on a fresh volume, so it is run again by
+hand. It is idempotent.
+
+**Do.** **[Server]**
+
+```bash
+sudo -iu kora-deploy
+cd /opt/kora
+C="docker compose --env-file .env --env-file release.env -f docker-compose.yml -f docker-compose.prod.yml"
+$C exec postgres sh /docker-entrypoint-initdb.d/10-kora-roles.sh
+$C exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT pg_has_role('"'"'kora_monitor'"'"', '"'"'pg_monitor'"'"', '"'"'MEMBER'"'"')"'
+exit
+```
+
+**Check.** The last query answers `t`. Within a minute, the agent's `pg_up` turns to 1 (11.7).
+
+- [ ] Done
+
+### 11.7 [Grafana Cloud] The agent's data arrives
+
+**Goal.** Every job reports, within the series budget.
+
+**Do.** **[Grafana Cloud]** *Explore*, data source Prometheus:
+
+```
+up{host="kora-prod"}
+pg_up{host="kora-prod"}
+count({host="kora-prod"})
+```
+
+**Check.** `up` is 1 for `node`, `app-readiness`, `postgres`, `caddy`, `alloy`; `pg_up` is 1; the
+count is **under 4 000**. Above it, `topk(10, count by (__name__) ({host="kora-prod"}))` names what
+to trim. From your PC, `Test-NetConnection <SERVER_IP> -Port 9180` fails, and
+`curl.exe -s https://<API_DOMAIN>/health` answers `{"status":"UP"}`.
+
+- [ ] Done
+
+### 11.8 [PC] The rules and the routing
+
+**Goal.** The 24 rules evaluated, their alerts sent to `#kora-alerts`.
+
+**Do.** **[PC]** `mimirtool` from its GitHub releases, then [monitoring.md §4.2](./monitoring.md#42-loading-the-rules-and-the-routing).
+
+**Check.** *Alerting > Alert rules* lists the namespace `kora`, every rule *Normal* — except, for
+an hour, `KoraBackupNeverRecorded` if a backup step has not run since 11.4.
+
+- [ ] Done
+
+### 11.9 [Grafana Cloud] The external probe and the dashboards
+
+**Goal.** The API seen as a client sees it; the state of everything at a glance.
+
+**Do.** **[Grafana Cloud]**
+
+1. *Testing & synthetics > Synthetics > Add check*, HTTP: job name **`kora-health`**, target
+   `https://<API_DOMAIN>/health`, every 2 minutes, two probes in Europe, valid status 200. About
+   43 000 executions a month: check it against the free tier's quota shown there.
+2. *Dashboards > New > Import*: `monitoring/dashboards/kora-services.json`, then the ID `1860`
+   (*Node Exporter Full*), both on the stack's Prometheus data source.
+
+**Check.** `probe_success{job="kora-health"}` is 1 from both probes; *Kora — Services*' status row
+is green, opened from your phone.
+
+- [ ] Done
+
+### 11.10 [Server] Every alert, once
+
+**Goal.** Each alert has reached Discord once, end to end.
+
+**Do.** The table of [monitoring.md §6](./monitoring.md#6-proving-every-alert).
+
+**Check.** Every row ticked, its delay noted.
 
 - [ ] Done
 

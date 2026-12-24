@@ -28,6 +28,8 @@ docker build -t kora-core:local .   # the production image: distroless, non-root
 
 CI is `.github/workflows/api-ci.yml`: `unitTest`, `build`, then `sonar` against SonarQube Cloud with
 the `SONAR_TOKEN` secret (ADR-010, `docs/development/ci.md`). No SonarQube runs in the Compose stack.
+A parallel job, *Monitoring configuration*, runs `promtool` on the alert rules and their tests,
+`amtool` on the routing and `alloy validate` on the agent (ADR-016).
 
 Coverage floors live in `config/coverage-floors.properties`, a ratchet: the build fails below
 one and prints the new value above it (`gradle/coverage.gradle`, `docs/development/testing.md` §4).
@@ -172,7 +174,7 @@ Every aggregate exposes `snapshot()` returning an inner record, plus a static
 | No debit spends funds an in-flight debit holds | `Account.debit` and `Account.reserve` refuse anything beyond `available()`, the ledger balance minus the reserved amount. The cash-out places its `FundsHold` (`Ledger.hold`) in TX-1 under the wallet lock (`findByCustomerIdForUpdate`); a transfer locks the payer, a reversal locks the account it debits (`findByIdForUpdate`). Asserted end to end in `ConcurrentDebitE2ETest` (L-1) |
 | A hold is resolved with its outcome, never by time | `CONSUMED` in TX-2 by `Ledger.capture`, which writes the entries and debits the reserved amount in the same call; `RELEASED` in the transaction that records a provider failure, when a reversal releases the provider's hold, or when the expiry job fails an `AUTHORIZED` payment whose authorization outlived its TTL. Nothing expires a hold; one left `ACTIVE` by a crash stays until resolved |
 | A refresh token is exchanged once; a replay ends its session | `RefreshTokenStore.consume` marks the token used in one conditional `UPDATE`, so of two exchanges exactly one wins. A second exchange revokes the family through `revokeFamilyOfReplayed` — the only `@Transactional` in `src/main`, `REQUIRES_NEW`, so the revocation survives the 401 that rolls the caller back. Asserted end to end in `AuthE2ETest` |
-| The application connects as a role that cannot change the schema | `docker/postgres/initdb/10-kora-roles.sh` creates `kora_migration`, owner of the schema, which runs Flyway, and `kora_app`, which serves traffic. `V202610171921__grant_application_role.sql` gives `kora_app` `SELECT`, `INSERT`, `UPDATE`, `DELETE` on every table, present and future, except `flyway_schema_history`, and no `UPDATE` or `DELETE` on `ledger_entries` and `trx_state_historics`. Not the owner, it can neither `CREATE`, `ALTER`, `DROP` nor `TRUNCATE`, nor disable the append-only triggers. Every test connects as `kora_app` through `KoraPostgres`; asserted in `ApplicationDatabaseRoleTest` |
+| The application connects as a role that cannot change the schema | `docker/postgres/initdb/10-kora-roles.sh` creates `kora_migration`, owner of the schema, which runs Flyway, and `kora_app`, which serves traffic. `V202610171921__grant_application_role.sql` gives `kora_app` `SELECT`, `INSERT`, `UPDATE`, `DELETE` on every table, present and future, except `flyway_schema_history`, and no `UPDATE` or `DELETE` on `ledger_entries` and `trx_state_historics`. Not the owner, it can neither `CREATE`, `ALTER`, `DROP` nor `TRUNCATE`, nor disable the append-only triggers. A third role, `kora_monitor`, member of `pg_monitor`, reads statistics for the monitoring agent and never a row (ADR-016). Every test connects as `kora_app` through `KoraPostgres`; asserted in `ApplicationDatabaseRoleTest` and `MonitoringDatabaseRoleTest` |
 | A provider timeout is not a refusal | `PaymentTimeoutProviderException`, a subclass of `PaymentProviderException`, is caught before it at every provider call and moves the transaction to `UNKNOWN` (`markUnknown()`): from `INITIALIZED` on `authorize`; from `AUTHORIZED` on `capture`, after the `AuthorizationRecord` keeps the provider reference; from `AUTHORIZED` on `reverse`. A cash-out hold stays `ACTIVE`. Any other provider error keeps its failed state, and reaches HTTP as 502. Asserted in `PaymentUseCaseTest` and `ProviderFailureE2ETest` |
 | An enumerated column holds only values the domain defines | Eleven `CHECK` constraints, `ck_<table>_<column>`, added by `V202609071725__constrain_enum_columns.sql` over `users.role`, `users.status`, `accounts.resource_type`, `transactions.state` / `type` / `payment_method`, `ledger_entries.type`, `trx_state_historics.old_state` / `new_state` / `triggered_by`, `authorization_records.status`. `EnumColumnConstraintsDbTest` in `auth` and in `payment` reads `pg_get_constraintdef` and asserts the constraint's literals **equal** the Java values, so a constant added on either side alone fails the build. Native `CREATE TYPE … AS ENUM` was rejected: no `DROP VALUE` exists, and it would put `@JdbcTypeCode(NAMED_ENUM)` in ten entities. The `currency` columns are deliberately out — currency is not a closed set here |
 
@@ -249,7 +251,7 @@ Assertions to apply to a diff. Each one is decidable by reading the diff alone.
 
 ## 8. Testing strategy
 
-82 test classes under `src/test/java`. The tree states the pyramid level first, and
+83 test classes under `src/test/java`. The tree states the pyramid level first, and
 `TestPyramidTest` checks that the statement is true.
 
 ```
@@ -369,7 +371,7 @@ Deliberate and tracked. Do not raise them on a PR.
 - `docs/README.md` — the map of every document
 - `docs/engineering-standards.md` — principles, definition of done, testing strategy, DDD/SOLID rules, project conventions
 - `CONTRIBUTING.md` — the contribution workflow: Git Flow, Conventional Commits, gates, pull request checklist
-- `docs/development/` — `local-setup.md` (environment, Compose, profiles, configuration assignment), `testing.md` (levels, how a test is written, coverage gate, API contract), `database.md` (migration naming, enum constraints, roles), `ci.md` (the pipeline, SonarQube Cloud), `deployment.md` (the image, the production stack), `troubleshooting.md`; configuration assignment and migration naming are both test-enforced
+- `docs/development/` — `local-setup.md` (environment, Compose, profiles, configuration assignment), `testing.md` (levels, how a test is written, coverage gate, API contract), `database.md` (migration naming, enum constraints, roles), `ci.md` (the pipeline, SonarQube Cloud), `deployment.md` (the image, the production stack), `monitoring.md` (what is measured, the alerts, loading and testing rules), `incident-response.md` (from a symptom to a procedure, secrets rotation, the post-mortem), `troubleshooting.md`; configuration assignment and migration naming are both test-enforced
 - `SECURITY.md` — vulnerability reporting, through GitHub private reporting
 - `docs/problems.md` — the catalog of error codes: one entry per `code()`, each the target of a problem's `type`
 - `docs/kora-core-state-of-view-v3.md` — the current state at `f0a1292`, rewritten

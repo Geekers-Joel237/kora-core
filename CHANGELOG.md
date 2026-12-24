@@ -3,6 +3,26 @@
 Releases of the Kora Core API, tagged `api/vX.Y.Z` on `main` (`CONTRIBUTING.md` §3). The mobile app
 is released on its own line, `mobile/vX.Y.Z`.
 
+## Unreleased
+
+Operations only: no change to the API or the database schema. **Deploying it is not the usual
+approval alone**: phase 11 of `docs/development/server-setup.md` is followed in its order — the
+accounts, the monitoring role's password, `alloy.env` and the textfiles first, the stack stopped
+by hand right before the approval, because `kora-net` changes subnet.
+
+### Delivery
+
+- Production monitoring, levels 1 and 2: the machine and each service, collected by Grafana
+  Alloy and sent to Grafana Cloud; 24 alert rules, tested by `promtool` in CI, routed to Discord;
+  an external probe of the new public `/health`; the dashboard *Kora — Services* (ADR-016,
+  `docs/development/monitoring.md`).
+- A `kora_monitor` database role, member of `pg_monitor`, which reads statistics and never a row.
+- The containers on `kora-net` at fixed addresses; Caddy serves its metrics on an internal port.
+- The backups record the time of their last success; a timer records the containers' state.
+- A CI job, *Monitoring configuration*, required on `develop` and `main`.
+- The incident runbook (`docs/development/incident-response.md`) and the production deployment
+  diagram (`docs/architecture/deployment-diagram.md`).
+
 ## api/v0.4.1 — 2026-12-06
 
 ### Fixed
