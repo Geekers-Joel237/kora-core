@@ -18,6 +18,7 @@ public final class KoraPostgres {
 
     private static final String MIGRATION_ROLE = "kora_migration";
     private static final String APP_ROLE = "kora_app";
+    private static final String MONITOR_ROLE = "kora_monitor";
     private static final Path ROLES_SCRIPT = Path.of("docker/postgres/initdb/10-kora-roles.sh");
     private static final Path COMPOSE_FILE = Path.of("docker-compose.yml");
     private static final Pattern POSTGRES_IMAGE = Pattern.compile("image:\\s*['\"]?(postgres:[^'\"\\s]+)");
@@ -43,6 +44,8 @@ public final class KoraPostgres {
                 .withEnv("POSTGRES_MIGRATION_PASSWORD", MIGRATION_ROLE)
                 .withEnv("POSTGRES_APP_USER", APP_ROLE)
                 .withEnv("POSTGRES_APP_PASSWORD", APP_ROLE)
+                .withEnv("POSTGRES_MONITOR_USER", MONITOR_ROLE)
+                .withEnv("POSTGRES_MONITOR_PASSWORD", MONITOR_ROLE)
                 .withCopyFileToContainer(MountableFile.forHostPath(ROLES_SCRIPT, 0755),
                         "/docker-entrypoint-initdb.d/10-kora-roles.sh");
         postgres.start();
@@ -60,6 +63,10 @@ public final class KoraPostgres {
 
     public static JdbcTemplate asOwner(PostgreSQLContainer postgres) {
         return new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(), MIGRATION_ROLE, MIGRATION_ROLE));
+    }
+
+    public static JdbcTemplate asMonitor(PostgreSQLContainer postgres) {
+        return new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(), MONITOR_ROLE, MONITOR_ROLE));
     }
 
     public static SingleConnectionDataSource ownerTransaction(PostgreSQLContainer postgres) {

@@ -1,0 +1,245 @@
+groups:
+  - name: kora-machine
+    rules:
+      - alert: KoraAgentDown
+        expr: absent_over_time(up{host="kora-prod", job="node"}[5m])
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: No data from the production server for 5 minutes
+          description: The server, its network or the monitoring agent is down. Every other alert of the server is silenced meanwhile.
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#46-the-server-is-lost
+
+      - alert: KoraDiskFull
+        expr: |
+          predict_linear(node_filesystem_avail_bytes{host="kora-prod", mountpoint="/"}[6h], 24 * 3600) < 0
+          and node_filesystem_avail_bytes{host="kora-prod", mountpoint="/"} / node_filesystem_size_bytes{host="kora-prod", mountpoint="/"} < 0.3
+        for: 30m
+        labels:
+          severity: critical
+        annotations:
+          summary: The root disk will be full within 24 hours
+          description: "{{ $value | humanize }} bytes predicted in 24 h at the rate of the last 6 h."
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#44-the-disk-is-full
+
+      - alert: KoraDiskFilling
+        expr: node_filesystem_avail_bytes{host="kora-prod", mountpoint="/"} / node_filesystem_size_bytes{host="kora-prod", mountpoint="/"} < 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Less than 15 % free on the root disk
+          description: "{{ $value | humanizePercentage }} free."
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#44-the-disk-is-full
+
+      - alert: KoraFilesystemReadOnly
+        expr: node_filesystem_readonly{host="kora-prod", mountpoint="/"} == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: The root file system is read-only
+          description: The kernel remounted it after an I/O error. PostgreSQL can no longer write.
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#42-the-database-is-down
+
+      - alert: KoraMemoryPressure
+        expr: rate(node_pressure_memory_waiting_seconds_total{host="kora-prod"}[5m]) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Tasks wait on memory more than 10 % of the time
+          description: "{{ $value | humanizePercentage }} of the time spent waiting on memory."
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#41-the-application-is-down
+
+      - alert: KoraCpuSteal
+        expr: avg(rate(node_cpu_seconds_total{host="kora-prod", mode="steal"}[5m])) > 0.1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: The hypervisor takes more than 10 % of the CPU
+          description: "{{ $value | humanizePercentage }} stolen by other tenants of the host. Load-test results taken now are not representative."
+
+      - alert: KoraClockDrift
+        expr: abs(node_timex_offset_seconds{host="kora-prod"}) > 1 or node_timex_sync_status{host="kora-prod"} == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The server's clock is off or not synchronised
+          description: Token expiry, OTP lifetimes and every timestamp of the ledger depend on it.
+
+  - name: kora-services
+    rules:
+      - alert: KoraApiUnreachable
+        expr: sum(probe_success{job="kora-health"}) == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The API does not answer from outside
+          description: Every external probe of /health has failed for 5 minutes.
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#3-from-a-symptom-to-a-procedure
+
+      - alert: KoraAppNotReady
+        expr: probe_success{host="kora-prod", job="app-readiness"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: The application is not ready
+          description: Its readiness probe, made on the server without Caddy, has failed for 2 minutes.
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#41-the-application-is-down
+
+      - alert: KoraPostgresDown
+        expr: pg_up{host="kora-prod"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: PostgreSQL does not answer the monitoring role
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#42-the-database-is-down
+
+      - alert: KoraWalArchiveFailing
+        expr: pg_archiver_failing{host="kora-prod"} == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: WAL segments are not reaching the archive
+          description: The latest archiving attempt failed and none has succeeded since. Point-in-time recovery is degrading, and the segments pile up on the disk.
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#44-the-disk-is-full
+
+      - alert: KoraWalArchiveBacklog
+        expr: pg_archiver_pending_segments{host="kora-prod"} > 5
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: WAL segments wait to be archived
+          description: "{{ $value }} segments of 16 MB waiting on the server's disk."
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#44-the-disk-is-full
+
+      - alert: KoraPgConnectionsHigh
+        expr: |
+          sum(pg_stat_activity_count{host="kora-prod"})
+            / max(pg_settings_max_connections{host="kora-prod"}) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 80 % of PostgreSQL's connections are used
+          description: "{{ $value | humanizePercentage }} of max_connections."
+
+      - alert: KoraBackupStale
+        expr: |
+          time() - kora_backup_last_success_timestamp_seconds{host="kora-prod", kind=~"dump|base"} > 26 * 3600
+          or time() - kora_backup_last_success_timestamp_seconds{host="kora-prod", kind="verify"} > 8 * 86400
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The {{ $labels.kind }} backup has not succeeded on schedule"
+          description: "Last success {{ $value | humanizeDuration }} ago."
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#410-a-backup-fails
+
+      - alert: KoraBackupNeverRecorded
+        expr: |
+          absent(kora_backup_last_success_timestamp_seconds{host="kora-prod", kind="dump"})
+          or absent(kora_backup_last_success_timestamp_seconds{host="kora-prod", kind="base"})
+          or absent(kora_backup_last_success_timestamp_seconds{host="kora-prod", kind="verify"})
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: A backup step has never reported a success
+          description: Check that /var/lib/kora-metrics exists and that kora-backup is the version that writes to it.
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#410-a-backup-fails
+
+      - alert: KoraContainerDown
+        expr: kora_container_up{host="kora-prod"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.name }} is not running"
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#3-from-a-symptom-to-a-procedure
+
+      - alert: KoraContainerUnhealthy
+        expr: kora_container_healthy{host="kora-prod"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.name }} is not healthy"
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#3-from-a-symptom-to-a-procedure
+
+      - alert: KoraContainerRestarted
+        expr: changes(kora_container_started_time_seconds{host="kora-prod"}[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.name }} started again in the last 10 minutes"
+          description: A deployment does this too; otherwise it is a crash.
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#41-the-application-is-down
+
+      - alert: KoraContainerOOM
+        expr: increase(kora_container_oom_kills_total{host="kora-prod"}[10m]) > 0 or kora_container_oom_killed{host="kora-prod"} == 1
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.name }} was killed for lack of memory"
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#41-the-application-is-down
+
+      - alert: KoraContainerMemoryHigh
+        expr: |
+          kora_container_memory_bytes{host="kora-prod"}
+            / kora_container_memory_limit_bytes{host="kora-prod"} > 0.9
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.name }} uses more than 90 % of its memory limit"
+          description: "{{ $value | humanizePercentage }} of its limit."
+
+      - alert: KoraContainerStateStale
+        expr: time() - node_textfile_mtime_seconds{host="kora-prod", file=~".*kora-containers\\.prom"} > 120
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: The containers' state has not been refreshed for 2 minutes
+          description: kora-container-metrics.timer is not running; the container alerts are blind.
+
+      - alert: KoraCaddy5xx
+        expr: |
+          sum(rate(caddy_http_request_duration_seconds_count{host="kora-prod", handler="reverse_proxy", code=~"5.."}[5m]))
+            / sum(rate(caddy_http_request_duration_seconds_count{host="kora-prod", handler="reverse_proxy"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 5 % of the API's responses are errors
+          description: "{{ $value | humanizePercentage }} of responses are 5xx."
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#41-the-application-is-down
+
+      - alert: KoraCertExpiring
+        expr: min(probe_ssl_earliest_cert_expiry{job="kora-health"}) - time() < 14 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: The API's certificate expires within 14 days
+          description: "{{ $value | humanizeDuration }} left. Caddy renews at 30 days: renewal is failing."
+          runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#48-tls
+
+      - alert: KoraAgentSendFailing
+        expr: rate(prometheus_remote_storage_samples_failed_total{host="kora-prod"}[10m]) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: The monitoring agent fails to send part of its samples
+          description: The token, the quota of active series or Grafana Cloud itself.

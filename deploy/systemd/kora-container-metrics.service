@@ -1,0 +1,10 @@
+[Unit]
+Description=Kora: write the state of each container for the monitoring agent
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=kora-deploy
+ExecStart=/usr/local/bin/kora-container-metrics
+Nice=10

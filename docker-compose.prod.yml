@@ -50,6 +50,11 @@ services:
       - archive_command=/usr/local/bin/wal-g wal-push %p
       - -c
       - archive_timeout=60
+    # A fixed address on kora-net: the monitoring agent runs in the host's network
+    # namespace and cannot resolve service names (ADR-016).
+    networks:
+      kora:
+        ipv4_address: 10.250.0.10
 
   # --- production only: the application and its TLS edge -----------------------
   # Development runs the application on the host (`./gradlew bootRun`), so the
@@ -100,7 +105,9 @@ services:
       options:
         max-size: '10m'
         max-file: '3'
-    networks: [ kora ]
+    networks:
+      kora:
+        ipv4_address: 10.250.0.20
 
   caddy:
     image: 'caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0'
@@ -135,10 +142,70 @@ services:
       options:
         max-size: '10m'
         max-file: '3'
-    networks: [ kora ]
+    networks:
+      kora:
+        ipv4_address: 10.250.0.30
+
+  # --- production only: the monitoring agent (ADR-016) --------------------------
+  # Levels 1 and 2: the machine, then each service. Everything it collects goes
+  # to Grafana Cloud; nothing is stored, served or published here. It runs in the
+  # host's network namespace, where the host's network counters live, and reads
+  # the host through read-only mounts. No Docker socket: container state comes
+  # from deploy/kora-container-metrics.sh, through the textfile directory.
+  alloy:
+    image: 'grafana/alloy:v1.23.0-distroless@sha256:f32c54112419f9e6e101052b0e2b3f2ef12e2ccd072a7d54e3fe0cfdbb58c08a'
+    container_name: kora-alloy
+    network_mode: host
+    # alloy.env: the Grafana Cloud endpoint and the write-only token. The
+    # database password comes from .env, like the application's.
+    env_file:
+      - path: alloy.env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_MONITOR_USER: ${POSTGRES_MONITOR_USER}
+      POSTGRES_MONITOR_PASSWORD: ${POSTGRES_MONITOR_PASSWORD}
+      SERVER_PORT: ${SERVER_PORT}
+    # The debugging interface listens on loopback only: `ssh -L 12345:127.0.0.1:12345`.
+    command:
+      - run
+      - --server.http.listen-addr=127.0.0.1:12345
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    volumes:
+      - './monitoring/alloy:/etc/alloy:ro'
+      - '/proc:/host/proc:ro'
+      - '/sys:/host/sys:ro'
+      - '/:/host/root:ro,rslave'
+      - '/var/lib/kora-metrics:/var/lib/kora-metrics:ro'
+      - 'alloy-data:/var/lib/alloy'
+    read_only: true
+    cap_drop: [ ALL ]
+    security_opt:
+      - 'no-new-privileges:true'
+    # Bounded so that it cannot take from the application what a load test
+    # measures.
+    mem_limit: 256m
+    cpus: 0.5
+    restart: unless-stopped
+    logging:
+      driver: 'json-file'
+      options:
+        max-size: '10m'
+        max-file: '3'
 
 volumes:
   # Losing caddy-data means asking Let's Encrypt for new certificates, which is
   # rate-limited: it is kept across deployments like the database volume.
   caddy-data:
   caddy-config:
+  # The agent's write-ahead log: metrics not yet sent survive a restart.
+  alloy-data:
+
+networks:
+  kora:
+    # Fixed so the agent can name each container by address. Changing it
+    # recreates the network: `down`, then `up`, by hand (ADR-016).
+    ipam:
+      config:
+        - subnet: 10.250.0.0/24
