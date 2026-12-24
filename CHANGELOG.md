@@ -7,8 +7,9 @@ is released on its own line, `mobile/vX.Y.Z`.
 
 Operations only: no change to the API or the database schema. **Deploying it is not the usual
 approval alone**: phase 11 of `docs/development/server-setup.md` is followed in its order — the
-accounts, the monitoring role's password, `alloy.env` and the textfiles first, the stack stopped
-by hand right before the approval, because `kora-net` changes subnet.
+accounts and the environment `grafana-cloud`, the monitoring role's password, `alloy.env` and
+the textfiles first, the stack stopped by hand right before the approval, because `kora-net`
+changes subnet.
 
 ### Delivery
 
@@ -20,6 +21,8 @@ by hand right before the approval, because `kora-net` changes subnet.
 - The containers on `kora-net` at fixed addresses; Caddy serves its metrics on an internal port.
 - The backups record the time of their last success; a timer records the containers' state.
 - A CI job, *Monitoring configuration*, required on `develop` and `main`.
+- Each release loads its alert rules, routing and dashboards into Grafana Cloud, from a GitHub
+  environment `grafana-cloud`, once its deployment is green.
 - The incident runbook (`docs/development/incident-response.md`) and the production deployment
   diagram (`docs/architecture/deployment-diagram.md`).
 

@@ -341,6 +341,9 @@ Rotate one when it may have been read by someone who should not have; rotate all
 | `WALG_LIBSODIUM_KEY` | `walg.env` | new key in `walg.env`, `$C up -d --wait postgres`, a base backup at once | **the old key still reads everything archived before**: keep it in the password manager for 7 days, until the last base backup made with it has expired |
 | The CI's SSH key | `authorized_keys` of `kora-deploy`; `VPS_SSH_PRIVATE_KEY` | a new pair (server-setup §6.1), the `authorized_keys` line replaced, the GitHub secret replaced | the next deployment uses the new one |
 | Discord webhooks | `backup.env`; the `discord` environment | delete the webhook in Discord, create one, replace both | none |
+| `POSTGRES_MONITOR_PASSWORD` | `.env` | `ALTER ROLE kora_monitor PASSWORD '<new>'` as the superuser, then `.env`, then `$C up -d --wait alloy` | the database's metrics stop for the time it takes |
+| `GRAFANA_CLOUD_TOKEN` (`kora-alloy`) | `alloy.env` | a new token on the access policy, `alloy.env`, `$C up -d --wait alloy`, then the old token deleted | none, if the old token is deleted last |
+| `kora-rules` token, `kora-dashboards` token, the `#kora-alerts` webhook | the `grafana-cloud` environment | a new token or webhook, the secret replaced, the old one deleted; run the release workflow again on the live tag to reload the routing | none: what Grafana Cloud already holds keeps running |
 
 To end every session without changing the keys — after a single account was compromised, for
 instance — revoke the refresh tokens; access tokens still live up to 15 minutes:

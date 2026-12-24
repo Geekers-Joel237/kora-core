@@ -912,9 +912,10 @@ three timers.
 **Goal of the phase.** The machine and each of its services watched from outside the server, an
 alert in Discord within minutes (ADR-016, [monitoring.md](./monitoring.md)). It comes with the
 first release carrying `monitoring/`. **The order matters**: 11.1 to 11.4 before approving that
-release, 11.5 right before it — without `alloy.env` the new stack does not start.
+release, 11.5 right before it — without `alloy.env` the new stack does not start, and without the
+environment `grafana-cloud` the release cannot load its rules.
 
-### 11.1 [Grafana Cloud + Discord] The accounts
+### 11.1 [Grafana Cloud + Discord + GitHub] The accounts
 
 **Goal.** Where the metrics, the alerts and the dashboards live, and where an alert arrives.
 
@@ -928,11 +929,16 @@ release, 11.5 right before it — without `alloy.env` the new stack does not sta
    | Policy | Scopes | Token kept |
    |---|---|---|
    | `kora-alloy` | `metrics:write` | on the server, step 11.3 |
-   | `kora-rules` | `metrics:read`, `rules:read`, `rules:write`, `alerts:read`, `alerts:write` | on your PC |
+   | `kora-rules` | `metrics:read`, `rules:read`, `rules:write`, `alerts:read`, `alerts:write` | in the GitHub environment `grafana-cloud`, step 5 |
 
 3. **[Grafana Cloud]** From the stack's page, note: the Prometheus URL and user id, the
-   remote-write URL, the Alertmanager URL and user id.
+   remote-write URL, the Alertmanager URL and user id. In the stack's Grafana,
+   *Administration > Users and access > Service accounts*: `kora-dashboards`, role *Editor*, one
+   token.
 4. **[Discord]** A channel `#kora-alerts`, a webhook on it.
+5. **[GitHub]** *Settings > Environments > New environment* `grafana-cloud`: no reviewer, tags
+   `api/v*` only, and its eight secrets, as [deployment.md](./deployment.md) §6 lists them. The
+   release loads the rules, the routing and the dashboards from there.
 
 Everything → password manager, entry **Kora — monitoring**.
 
@@ -1073,28 +1079,29 @@ to trim. From your PC, `Test-NetConnection <SERVER_IP> -Port 9180` fails, and
 
 - [ ] Done
 
-### 11.8 [PC] The rules and the routing
+### 11.8 [GitHub] The rules, the routing and the dashboards
 
-**Goal.** The 24 rules evaluated, their alerts sent to `#kora-alerts`.
+**Goal.** The 24 rules evaluated, their alerts sent to `#kora-alerts`, both dashboards in place.
 
-**Do.** **[PC]** `mimirtool` from its GitHub releases, then [monitoring.md §4.2](./monitoring.md#42-loading-the-rules-and-the-routing).
+**Do.** Nothing by hand: the release of 11.5 loaded them, in its job *Load the monitoring into
+Grafana Cloud* ([monitoring.md §4.2](./monitoring.md#42-loading-the-rules-the-routing-and-the-dashboards)).
+If that job is red, fix its cause — most often a secret of step 11.1.5 — and run the workflow
+again on the tag.
 
-**Check.** *Alerting > Alert rules* lists the namespace `kora`, every rule *Normal* — except, for
-an hour, `KoraBackupNeverRecorded` if a backup step has not run since 11.4.
+**Check.** The job is green; *Alerting > Alert rules* lists the namespace `kora`, every rule
+*Normal* — except, for an hour, `KoraBackupNeverRecorded` if a backup step has not run since 11.4;
+*Dashboards* holds *Kora — Machine* and *Kora — Services*.
 
 - [ ] Done
 
-### 11.9 [Grafana Cloud] The external probe and the dashboards
+### 11.9 [Grafana Cloud] The external probe
 
-**Goal.** The API seen as a client sees it; the state of everything at a glance.
+**Goal.** The API seen as a client sees it.
 
-**Do.** **[Grafana Cloud]**
-
-1. *Testing & synthetics > Synthetics > Add check*, HTTP: job name **`kora-health`**, target
-   `https://<API_DOMAIN>/health`, every 2 minutes, two probes in Europe, valid status 200. About
-   43 000 executions a month: check it against the free tier's quota shown there.
-2. *Dashboards > New > Import*: `monitoring/dashboards/kora-machine.json`, then `kora-services.json`,
-   both on the stack's Prometheus data source.
+**Do.** **[Grafana Cloud]** *Testing & synthetics > Synthetics > Add check*, HTTP: job name
+**`kora-health`**, target `https://<API_DOMAIN>/health`, every 2 minutes, two probes in Europe,
+valid status 200. About 43 000 executions a month: check it against the free tier's quota shown
+there.
 
 **Check.** `probe_success{job="kora-health"}` is 1 from both probes; *Kora — Services*' status row
 is green, opened from your phone.

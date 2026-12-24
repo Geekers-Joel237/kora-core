@@ -80,7 +80,8 @@ A release of the API is a tag `api/vX.Y.Z` on `main`. Pushing it runs
 |---|---|---|
 | **Build, scan and publish** | checks the tag is `api/vMAJOR.MINOR.PATCH` on a commit of `main`; builds the image; scans it with Trivy; publishes `ghcr.io/geekers-joel237/kora-core:api-vX.Y.Z` with its SBOM; attests its build provenance, signed through Sigstore | the tag is malformed or off `main`; a fixable HIGH or CRITICAL vulnerability |
 | **Deploy to production** | waits for an approval in the `production` environment, then calls the server over SSH with the tag and the image **digest** | the server refuses, or the release does not become healthy |
-| **Discord notification** | posts the outcome | — |
+| **Load the monitoring into Grafana Cloud** | once the deployment is green, in the environment `grafana-cloud`: syncs the alert rules of `monitoring/rules/` into the namespace `kora`, loads `monitoring/alertmanager.yaml` with the Discord webhook substituted, imports `monitoring/dashboards/*.json` over Grafana's API ([monitoring.md](./monitoring.md) §4.2) | a secret is missing; Grafana Cloud refuses the rules, the routing or a dashboard |
+| **Discord notification** | posts the outcome, and a warning when the release is deployed but its monitoring not loaded | — |
 
 Verify an image's provenance before trusting it:
 
@@ -147,6 +148,15 @@ it by hand when `deploy/kora-deploy.sh` changes.
 | Required reviewers | the maintainer — every deployment waits for an approval |
 | Deployment branches and tags | tags `api/v*` only |
 | Secrets | `VPS_HOST`; `VPS_SSH_USER` (`kora-deploy`); `VPS_SSH_PORT`, if not 22; `VPS_SSH_PRIVATE_KEY`; `VPS_SSH_KNOWN_HOSTS`, the output of `ssh-keyscan -t ed25519 <host>` checked against the server's own fingerprint |
+
+And an environment `grafana-cloud`, with no reviewer — its job runs only after the approved
+deployment succeeded:
+
+| Setting | Value |
+|---|---|
+| Required reviewers | none |
+| Deployment branches and tags | tags `api/v*` only |
+| Secrets | `GRAFANA_CLOUD_PROMETHEUS_URL` and `GRAFANA_CLOUD_PROMETHEUS_USER`, the stack's Prometheus address, without `/api/prom/push`, and its user id; `GRAFANA_CLOUD_ALERTMANAGER_URL` and `GRAFANA_CLOUD_ALERTMANAGER_USER`; `GRAFANA_CLOUD_RULES_TOKEN`, the `kora-rules` token; `DISCORD_ALERTS_WEBHOOK_URL`, the webhook of `#kora-alerts`; `GRAFANA_URL`, `https://<stack>.grafana.net`; `GRAFANA_DASHBOARDS_TOKEN`, the token of the service account `kora-dashboards` |
 
 After the first release, set the package `kora-core` to **public** (*Packages > kora-core >
 Package settings*): the server pulls it without credentials.

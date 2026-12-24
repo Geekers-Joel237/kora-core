@@ -101,30 +101,28 @@ every other alert of the server is held back.
      prom/prometheus:v3.17.0 test rules tests/kora-infrastructure-test.yaml
    ```
 
-3. Once merged, load them (§4.2). Rules in Grafana Cloud are never edited in its interface: the
-   next load would overwrite them.
+3. Once merged, it reaches Grafana Cloud with the next release (§4.2). Rules, routing and
+   dashboards are never edited in Grafana's interface: the next release overwrites them.
 
-### 4.2 Loading the rules and the routing
+### 4.2 Loading the rules, the routing and the dashboards
 
-From your PC, with `mimirtool` and the `kora-rules` token; the addresses and ids are on the
-stack's page, *Prometheus* and *Alertmanager*. **[PC]**, in PowerShell:
+The release loads them. Once *Deploy to production* is green, the job *Load the monitoring into
+Grafana Cloud* of `api-release.yml`, in the environment `grafana-cloud`
+([deployment.md](./deployment.md) §6):
 
-```powershell
-$rules = "namespace: kora`n" + (Get-Content -Raw monitoring/rules/kora-infrastructure.yaml)
-Set-Content -NoNewline -Encoding utf8 $env:TEMP\kora-rules.yaml $rules
-mimirtool rules sync --rule-files=$env:TEMP\kora-rules.yaml `
-  --address=<PROMETHEUS_URL> --id=<PROMETHEUS_USER> --key=<KORA_RULES_TOKEN>
+1. prepends `namespace: kora` to the rule file — `promtool` refuses the field in the file it
+   tests — and runs `mimirtool rules sync --namespaces=kora`: a rule removed from the repository
+   is removed from Grafana Cloud, and no other namespace is touched;
+2. substitutes the webhook of `#kora-alerts` into `alertmanager.yaml` and runs
+   `mimirtool alertmanager load`: the webhook is never committed;
+3. posts each file of `monitoring/dashboards/` to `/api/dashboards/db` with `overwrite`, keyed by
+   its `uid`.
 
-(Get-Content -Raw monitoring/alertmanager.yaml).Replace('<DISCORD_ALERTS_WEBHOOK_URL>', '<WEBHOOK_URL>') |
-  Set-Content -NoNewline -Encoding utf8 $env:TEMP\kora-alertmanager.yaml
-mimirtool alertmanager load $env:TEMP\kora-alertmanager.yaml `
-  --address=<ALERTMANAGER_URL> --id=<ALERTMANAGER_USER> --key=<KORA_RULES_TOKEN>
-
-Remove-Item $env:TEMP\kora-rules.yaml, $env:TEMP\kora-alertmanager.yaml
-```
-
-The namespace is added at load time: `promtool` refuses it in the file it tests. The webhook is
-substituted the same way and never committed.
+What Grafana Cloud runs is therefore the monitoring of the release that runs on the server: a
+rolled-back release loads nothing, and the previous one's stays. A failure turns the job red and
+the Discord notice into a warning; the application stays deployed. Run the workflow again on the
+tag (*Actions > API release > Run workflow*) once the cause is fixed: the image is not rebuilt, the
+deployment waits for its approval again, then the monitoring loads.
 
 ### 4.3 Silencing during a load test
 

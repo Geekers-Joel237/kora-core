@@ -40,6 +40,7 @@ centralised logs without PII and access-controlled dashboards (Step 10).
 | **Backups report the time of their last success**, a file read by Alloy | a ping to a heartbeat service | A backup that stops running is silent; a timestamp that ages is not. It needs no other account |
 | **A public `/health`**, rewritten by Caddy to `/actuator/health/readiness` | probing `/` | The external probe needs an answer that means *ready*. It returns `{"status":"UP"}` or 503 and no detail; `/actuator/**` stays closed |
 | **Alert rules as Prometheus rule files in the repository, tested by `promtool test rules` in CI** | rules written in Grafana's interface | A rule is code: reviewed in a diff, tested, and portable to any Prometheus-compatible store. CI also checks the Alertmanager configuration with `amtool` and the agent's with `alloy validate` |
+| **Rules, routing and dashboards loaded by the release**, a job of `api-release.yml` after the approved deployment, in an environment `grafana-cloud` of its own | loading them by hand with `mimirtool` and the import page | By hand, what Grafana Cloud runs drifts from the repository: a merged rule never loaded, a change made in the interface. Loaded by the release, Grafana Cloud runs the monitoring of the release on the server, and a rolled-back release loads nothing. Its environment has no reviewer: the deployment it follows was approved |
 | **Alerts to their own Discord channel**, `#kora-alerts`, critical at once, warnings grouped | the deployments' channel | An alert must not drown in release notices |
 | **Both dashboards in the repository**, *Kora — Machine* and *Kora — Services*, on the same labels and thresholds as the alerts | the community's *Node Exporter Full* for the machine | A generic dashboard has some thirty panels for any server, its own variables and none of Kora's labels or thresholds; a level held to a reviewed file for its rules and not for its view drifts. The community one stays importable beside it |
 
@@ -80,8 +81,8 @@ Each phase gives its goal and how it is checked. The server steps, with their co
 | 1. Prepare the server | repository + server | fixed addresses; `kora_monitor`; Caddy's internal metrics and `/health`; the backups' and containers' textfiles; the `alloy` service; `alloy.env`; `kora-net` recreated | `MonitoringDatabaseRoleTest`; `/health` answers `UP`; port 9180 closed from outside | ☐ |
 | 2. Level 1 | repository | the host: CPU with steal, memory and pressure, disks, network, clock | `up{job="node"} == 1`; under 1 500 series | ☐ |
 | 3. Level 2 | repository | containers, application readiness, PostgreSQL and its WAL archive, Caddy, backups, the agent itself | each job `up == 1`; under 4 000 series in all | ☐ |
-| 4. Alerts | repository + Grafana Cloud | 24 rules, tested; the Discord receiver; the external probe `kora-health` | CI green; a test alert reaches `#kora-alerts` | ☐ |
-| 5. Dashboards | Grafana Cloud | *Kora — Machine* and *Kora — Services*, from the repository | opened from a phone | ☐ |
+| 4. Alerts | repository + Grafana Cloud | 24 rules, tested, and the Discord receiver, loaded by the release; the external probe `kora-health` | CI green; the release's job green; a test alert reaches `#kora-alerts` | ☐ |
+| 5. Dashboards | Grafana Cloud | *Kora — Machine* and *Kora — Services*, from the repository, imported by the release | opened from a phone | ☐ |
 | 6. Documentation | repository | `monitoring.md`, `server-setup.md` phase 11, the runbook, the deployment diagram | — | ☐ |
 | 7. Prove every alert | server | each alert fired once, end to end (`monitoring.md` §6) | every row of the table ticked | ☐ |
 
