@@ -17,7 +17,7 @@ Runs on every pull request into `develop` or `main`, and on every push to them.
 | `./gradlew build` | any test level, an architecture test, the API contract or a coverage floor fails |
 | `./gradlew sonar` — on a push to `develop` and a pull request into it | the SonarQube Cloud quality gate fails (`sonar.qualitygate.wait=true`) |
 | **Container image**, a job of its own, in parallel | the production image does not build, or Trivy finds a fixable HIGH or CRITICAL vulnerability in it — the scan a release runs too ([deployment.md](./deployment.md) §6) |
-| **Monitoring configuration**, a job of its own, in parallel | an alert rule does not parse or its `promtool` tests fail; the Alertmanager configuration is invalid; the agent's configuration does not validate; a script of `deploy/` has a syntax error (ADR-016) |
+| **Monitoring configuration**, a job of its own, in parallel | an alert rule does not parse or its `promtool` tests fail; the Discord contact point or the notification policy is malformed, or the policy names another receiver; the agent's configuration does not validate; a script of `deploy/` has a syntax error (ADR-016) |
 
 A failed test is printed in the log of the step that ran it, with its class, its name and its
 message: `testLogging` in `build.gradle`, the same output as on a workstation.
