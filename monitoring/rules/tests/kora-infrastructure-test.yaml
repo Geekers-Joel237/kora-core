@@ -25,9 +25,60 @@ tests:
               description: The server, its network or the monitoring agent is down. Every other alert of the server is silenced meanwhile.
               runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#46-the-server-is-lost
 
+  - name: no backup step has reported, the server answering
+    interval: 1m
+    input_series:
+      - series: 'up{host="kora-prod", job="node"}'
+        values: '1x80'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: KoraBackupNeverRecorded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host: kora-prod
+              kind: dump
+            exp_annotations: &never-recorded
+              summary: A backup step has never reported a success
+              description: Check that /var/lib/kora-metrics exists and that kora-backup is the version that writes to it.
+              runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#410-a-backup-fails
+          - exp_labels:
+              severity: warning
+              host: kora-prod
+              kind: base
+            exp_annotations: *never-recorded
+          - exp_labels:
+              severity: warning
+              host: kora-prod
+              kind: verify
+            exp_annotations: *never-recorded
+
+  - name: the server goes silent, every other alert of it stays quiet
+    interval: 1m
+    input_series:
+      - series: 'up{host="kora-prod", job="node"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: KoraAgentDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              host: kora-prod
+              job: node
+            exp_annotations:
+              summary: No data from the production server for 5 minutes
+              description: The server, its network or the monitoring agent is down. Every other alert of the server is silenced meanwhile.
+              runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#46-the-server-is-lost
+      - eval_time: 70m
+        alertname: KoraBackupNeverRecorded
+        exp_alerts: []
+
   - name: the WAL archive stops
     interval: 1m
     input_series:
+      - series: 'up{host="kora-prod", job="node"}'
+        values: '1x15'
       - series: 'pg_archiver_failing{host="kora-prod", job="postgres"}'
         values: '0x5 1x10'
     alert_rule_test:
@@ -52,6 +103,8 @@ tests:
   - name: a nightly backup is late, the weekly check is not
     interval: 1m
     input_series:
+      - series: 'up{host="kora-prod", job="node"}'
+        values: '1x1700'
       - series: 'kora_backup_last_success_timestamp_seconds{host="kora-prod", job="node", kind="dump"}'
         values: '0x1700'
       - series: 'kora_backup_last_success_timestamp_seconds{host="kora-prod", job="node", kind="verify"}'
@@ -76,6 +129,8 @@ tests:
   - name: the application stops being ready, then recovers
     interval: 1m
     input_series:
+      - series: 'up{host="kora-prod", job="node"}'
+        values: '1x13'
       - series: 'probe_success{host="kora-prod", job="app-readiness"}'
         values: '1x3 0x5 1x5'
     alert_rule_test:
@@ -100,6 +155,8 @@ tests:
   - name: a container restarts
     interval: 1m
     input_series:
+      - series: 'up{host="kora-prod", job="node"}'
+        values: '1x10'
       - series: 'kora_container_started_time_seconds{host="kora-prod", job="node", name="kora-app"}'
         values: '100x5 400x5'
     alert_rule_test:
