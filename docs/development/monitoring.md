@@ -10,7 +10,7 @@ building it on the server is [server-setup.md](./server-setup.md) phase 11; acti
 ```
 VPS                                                       Grafana Cloud (free tier)
 ├─ kora-alloy  ── remote_write, every 30 s ──────────►   ├─ metrics, 14 days
-│   ├─ the host            /host/proc, /host/sys, /       ├─ 24 alert rules ─► Alertmanager ─► Discord #kora-alerts
+│   ├─ the host            /host/proc, /host/sys, /       ├─ 24 alert rules ─► Grafana Alerting ─► Discord #kora-alerts
 │   ├─ textfiles           /var/lib/kora-metrics          ├─ dashboards: Kora — Machine, Kora — Services
 │   ├─ app readiness       10.250.0.20:SERVER_PORT        └─ the external probe kora-health ─► https://<API_DOMAIN>/health
 │   ├─ PostgreSQL          10.250.0.10:5432, kora_monitor
@@ -25,7 +25,8 @@ VPS                                                       Grafana Cloud (free ti
 | `monitoring/alloy/postgres-queries.yaml` | the WAL archive query, run by the agent as `kora_monitor` |
 | `monitoring/rules/kora-infrastructure.yaml` | the alert rules |
 | `monitoring/rules/tests/` | their `promtool` tests |
-| `monitoring/alertmanager.yaml` | the routing to Discord, the webhook left as a placeholder |
+| `monitoring/alerting/contact-point.json` | the Discord contact point, the webhook left as a placeholder |
+| `monitoring/alerting/notification-policy.json` | the notification policy: grouping and repetition by severity |
 | `monitoring/dashboards/kora-machine.json` | level 1: the machine's dashboard |
 | `monitoring/dashboards/kora-services.json` | level 2: the services' dashboard |
 | `deploy/kora-container-metrics.sh`, `deploy/systemd/kora-container-metrics.*` | the containers' state, written for the agent |
@@ -83,8 +84,11 @@ It shows each component, its health, and what it last scraped.
 
 The rules are `monitoring/rules/kora-infrastructure.yaml`; each names its procedure in
 `runbook_url`. `critical` reaches `#kora-alerts` within about a minute and repeats every hour;
-`warning` is grouped over five minutes and repeats every twelve hours. While `KoraAgentDown` fires,
-every other alert of the server is held back.
+`warning` is grouped over five minutes and repeats every twelve hours. While the server sends
+nothing, every other alert of it is held back: each rule that carries `host` ends with
+`unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])`, the condition of
+`KoraAgentDown`. Grafana Alerting has no inhibition rule to do it, and in the expression
+`promtool` proves it.
 
 | Critical | Warning |
 |---|---|
@@ -93,7 +97,8 @@ every other alert of the server is held back.
 ### 4.1 Changing a rule
 
 1. Edit the rule, and its test in `monitoring/rules/tests/` — a new rule comes with a test that
-   makes it fire, and one that keeps it quiet.
+   makes it fire, and one that keeps it quiet. A rule whose alert carries `host` ends with the
+   `unless on(host)` clause above, and its test feeds `up{host="kora-prod", job="node"}`.
 2. Run the tests, as CI does:
 
    ```bash
@@ -110,11 +115,15 @@ The release loads them. Once *Deploy to production* is green, the job *Load the 
 Grafana Cloud* of `api-release.yml`, in the environment `grafana-cloud`
 ([deployment.md](./deployment.md) §6):
 
-1. prepends `namespace: kora` to the rule file — `promtool` refuses the field in the file it
-   tests — and runs `mimirtool rules sync --namespaces=kora`: a rule removed from the repository
-   is removed from Grafana Cloud, and no other namespace is touched;
-2. substitutes the webhook of `#kora-alerts` into `alertmanager.yaml` and runs
-   `mimirtool alertmanager load`: the webhook is never committed;
+1. sets the webhook of `#kora-alerts` into `contact-point.json`, creates or replaces the contact
+   point `kora-discord` through Grafana's provisioning API, then replaces the notification policy
+   with `notification-policy.json`: the webhook is never committed, and the policy is the whole
+   tree of the stack;
+2. prepends `namespace: kora` to the rule file — `promtool` refuses the field in the file it
+   tests — and runs `mimirtool rules sync --namespaces=kora` against Grafana's conversion API,
+   `<GRAFANA_URL>/api/convert/`: the rules become Grafana-managed rules in the folder `kora`,
+   querying the data source `GRAFANA_PROMETHEUS_DATASOURCE_UID`; a rule removed from the
+   repository is removed from Grafana, and no other folder is touched;
 3. posts each file of `monitoring/dashboards/` to `/api/dashboards/db` with `overwrite`, keyed by
    its `uid`.
 
@@ -127,7 +136,7 @@ deployment waits for its approval again, then the monitoring loads.
 ### 4.3 Silencing during a load test
 
 A load test makes CPU, latency and 5xx alerts fire on purpose. Before it: *Alerting > Silences >
-New silence*, on the Alertmanager the rules use, matcher `host="kora-prod"` and
+New silence*, on the *Grafana* Alertmanager, matcher `host="kora-prod"` and
 `severity="warning"`, for the test's window and a margin. Critical alerts stay on: a test that
 takes the server down must still be heard.
 

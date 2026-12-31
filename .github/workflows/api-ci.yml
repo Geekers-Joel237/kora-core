@@ -232,13 +232,13 @@ jobs:
             prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c \
             test rules tests/kora-infrastructure-test.yaml
 
-      - name: The Alertmanager configuration is valid
+      - name: The alert routing is valid
         run: |
-          sed 's#<DISCORD_ALERTS_WEBHOOK_URL>#https://discord.com/api/webhooks/0/check#' \
-            monitoring/alertmanager.yaml > "$RUNNER_TEMP/alertmanager.yaml"
-          docker run --rm -v "$RUNNER_TEMP:/check:ro" --entrypoint amtool \
-            prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36 \
-            check-config /check/alertmanager.yaml
+          jq -e '.type == "discord" and .settings.url == "<DISCORD_ALERTS_WEBHOOK_URL>" and (.uid | length > 0)' \
+            monitoring/alerting/contact-point.json > /dev/null
+          jq -e --slurpfile contact monitoring/alerting/contact-point.json \
+            '[.. | objects | select(has("receiver")) | .receiver] | length > 0 and all(. == $contact[0].name)' \
+            monitoring/alerting/notification-policy.json > /dev/null
 
       - name: The agent's configuration is valid
         run: |
