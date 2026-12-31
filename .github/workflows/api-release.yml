@@ -220,22 +220,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check every secret is set
+      - name: Check every secret and variable is set
         env:
-          GRAFANA_CLOUD_PROMETHEUS_URL: ${{ secrets.GRAFANA_CLOUD_PROMETHEUS_URL }}
-          GRAFANA_CLOUD_PROMETHEUS_USER: ${{ secrets.GRAFANA_CLOUD_PROMETHEUS_USER }}
-          GRAFANA_CLOUD_ALERTMANAGER_URL: ${{ secrets.GRAFANA_CLOUD_ALERTMANAGER_URL }}
-          GRAFANA_CLOUD_ALERTMANAGER_USER: ${{ secrets.GRAFANA_CLOUD_ALERTMANAGER_USER }}
-          GRAFANA_CLOUD_RULES_TOKEN: ${{ secrets.GRAFANA_CLOUD_RULES_TOKEN }}
-          DISCORD_ALERTS_WEBHOOK_URL: ${{ secrets.DISCORD_ALERTS_WEBHOOK_URL }}
           GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
-          GRAFANA_DASHBOARDS_TOKEN: ${{ secrets.GRAFANA_DASHBOARDS_TOKEN }}
+          GRAFANA_PROVISIONING_TOKEN: ${{ secrets.GRAFANA_PROVISIONING_TOKEN }}
+          DISCORD_ALERTS_WEBHOOK_URL: ${{ secrets.DISCORD_ALERTS_WEBHOOK_URL }}
+          GRAFANA_PROMETHEUS_DATASOURCE_UID: ${{ vars.GRAFANA_PROMETHEUS_DATASOURCE_UID }}
         run: |
           missing=""
-          for name in GRAFANA_CLOUD_PROMETHEUS_URL GRAFANA_CLOUD_PROMETHEUS_USER \
-                      GRAFANA_CLOUD_ALERTMANAGER_URL GRAFANA_CLOUD_ALERTMANAGER_USER \
-                      GRAFANA_CLOUD_RULES_TOKEN DISCORD_ALERTS_WEBHOOK_URL \
-                      GRAFANA_URL GRAFANA_DASHBOARDS_TOKEN; do
+          for name in GRAFANA_URL GRAFANA_PROVISIONING_TOKEN DISCORD_ALERTS_WEBHOOK_URL \
+                      GRAFANA_PROMETHEUS_DATASOURCE_UID; do
             eval "value=\${$name:-}"
             [ -n "$value" ] || missing="$missing $name"
           done
@@ -244,45 +238,54 @@ jobs:
             exit 1
           fi
 
+      - name: Load the alert routing
+        env:
+          GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+          GRAFANA_PROVISIONING_TOKEN: ${{ secrets.GRAFANA_PROVISIONING_TOKEN }}
+          DISCORD_ALERTS_WEBHOOK_URL: ${{ secrets.DISCORD_ALERTS_WEBHOOK_URL }}
+        run: |
+          set -o pipefail
+          api="${GRAFANA_URL%/}/api/v1/provisioning"
+          grafana() {
+            curl --fail-with-body --silent --show-error --max-time 30 \
+              -H "Authorization: Bearer $GRAFANA_PROVISIONING_TOKEN" \
+              -H "Content-Type: application/json" "$@"
+          }
+          uid=$(jq -r .uid monitoring/alerting/contact-point.json)
+          contact_point=$(jq --arg url "$DISCORD_ALERTS_WEBHOOK_URL" '.settings.url = $url' monitoring/alerting/contact-point.json)
+          existing=$(grafana "$api/contact-points")
+          if printf '%s' "$existing" | jq -e --arg uid "$uid" 'any(.[]; .uid == $uid)' > /dev/null; then
+            printf '%s' "$contact_point" | grafana -X PUT --data-binary @- "$api/contact-points/$uid" > /dev/null
+          else
+            printf '%s' "$contact_point" | grafana -X POST --data-binary @- "$api/contact-points" > /dev/null
+          fi
+          grafana -X PUT --data-binary @monitoring/alerting/notification-policy.json "$api/policies" > /dev/null
+
       - name: Sync the alert rules
         env:
-          MIMIR_ADDRESS: ${{ secrets.GRAFANA_CLOUD_PROMETHEUS_URL }}
-          MIMIR_TENANT_ID: ${{ secrets.GRAFANA_CLOUD_PROMETHEUS_USER }}
-          MIMIR_API_KEY: ${{ secrets.GRAFANA_CLOUD_RULES_TOKEN }}
+          GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+          MIMIR_AUTH_TOKEN: ${{ secrets.GRAFANA_PROVISIONING_TOKEN }}
+          GRAFANA_PROMETHEUS_DATASOURCE_UID: ${{ vars.GRAFANA_PROMETHEUS_DATASOURCE_UID }}
         run: |
           mkdir -p "$RUNNER_TEMP/rules"
           { echo "namespace: kora"; cat monitoring/rules/kora-infrastructure.yaml; } > "$RUNNER_TEMP/rules/kora.yaml"
-          docker run --rm -e MIMIR_ADDRESS -e MIMIR_TENANT_ID -e MIMIR_API_KEY \
+          docker run --rm -e MIMIR_AUTH_TOKEN \
+            -e MIMIR_ADDRESS="${GRAFANA_URL%/}/api/convert/" -e MIMIR_TENANT_ID=1 \
             -v "$RUNNER_TEMP/rules:/rules:ro" "$MIMIRTOOL" \
-            rules sync --namespaces=kora /rules/kora.yaml
-
-      - name: Load the alert routing
-        env:
-          MIMIR_ADDRESS: ${{ secrets.GRAFANA_CLOUD_ALERTMANAGER_URL }}
-          MIMIR_TENANT_ID: ${{ secrets.GRAFANA_CLOUD_ALERTMANAGER_USER }}
-          MIMIR_API_KEY: ${{ secrets.GRAFANA_CLOUD_RULES_TOKEN }}
-          DISCORD_ALERTS_WEBHOOK_URL: ${{ secrets.DISCORD_ALERTS_WEBHOOK_URL }}
-        run: |
-          umask 077
-          dir="$RUNNER_TEMP/alertmanager"
-          mkdir -p "$dir"
-          trap 'rm -rf "$dir"' EXIT
-          perl -pe 's/<DISCORD_ALERTS_WEBHOOK_URL>/$ENV{DISCORD_ALERTS_WEBHOOK_URL}/g' \
-            monitoring/alertmanager.yaml > "$dir/alertmanager.yaml"
-          docker run --rm -e MIMIR_ADDRESS -e MIMIR_TENANT_ID -e MIMIR_API_KEY \
-            -v "$dir:/alertmanager:ro" "$MIMIRTOOL" \
-            alertmanager load /alertmanager/alertmanager.yaml
+            rules sync --namespaces=kora --concurrency=1 \
+              --extra-headers="X-Grafana-Alerting-Datasource-UID=$GRAFANA_PROMETHEUS_DATASOURCE_UID" \
+              /rules/kora.yaml
 
       - name: Import the dashboards
         env:
           GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
-          GRAFANA_DASHBOARDS_TOKEN: ${{ secrets.GRAFANA_DASHBOARDS_TOKEN }}
+          GRAFANA_PROVISIONING_TOKEN: ${{ secrets.GRAFANA_PROVISIONING_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
           for file in monitoring/dashboards/*.json; do
             jq --arg tag "$TAG" '{ dashboard: (. | del(.id)), overwrite: true, message: ("Release " + $tag) }' "$file" \
               | curl --fail-with-body --silent --show-error --max-time 30 \
-                  -H "Authorization: Bearer $GRAFANA_DASHBOARDS_TOKEN" \
+                  -H "Authorization: Bearer $GRAFANA_PROVISIONING_TOKEN" \
                   -H "Content-Type: application/json" \
                   --data-binary @- "${GRAFANA_URL%/}/api/dashboards/db" > /dev/null
             echo "Imported $file"
