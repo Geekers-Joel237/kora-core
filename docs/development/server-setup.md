@@ -933,7 +933,8 @@ environment `grafana-cloud` the release cannot load its rules.
      sets the rules' provisioning status and writes contact points and policies; it can neither
      touch data sources, teams nor plugins, nor read a contact point's secrets.
    - *Connections > Data sources*, the stack's Prometheus, `grafanacloud-<stack>-prom`: its uid,
-     the last segment of the page's address.
+     the last segment of the page's address, a name such as `grafanacloud-prom`. Not the user id
+     noted above: with it, every rule import answers 404.
 
    The stack has no hosted Alertmanager: the routing goes to Grafana's own, and nothing more is
    noted for it.

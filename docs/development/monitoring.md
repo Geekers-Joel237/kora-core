@@ -115,17 +115,20 @@ The release loads them. Once *Deploy to production* is green, the job *Load the 
 Grafana Cloud* of `api-release.yml`, in the environment `grafana-cloud`
 ([deployment.md](./deployment.md) §6):
 
-1. sets the webhook of `#kora-alerts` into `contact-point.json`, creates or replaces the contact
+1. checks that `GRAFANA_PROMETHEUS_DATASOURCE_UID` answers a query, then finds the folder `kora`
+   or creates it: the conversion API would create it too, but its next group arrives before the
+   new folder is found, and is refused with a 404;
+2. sets the webhook of `#kora-alerts` into `contact-point.json`, creates or replaces the contact
    point `kora-discord` through Grafana's provisioning API, then replaces the notification policy
    with `notification-policy.json`: the webhook is never committed, and the policy is the whole
    tree of the stack;
-2. prepends `namespace: kora` to the rule file — `promtool` refuses the field in the file it
+3. prepends `namespace: kora` to the rule file — `promtool` refuses the field in the file it
    tests — and runs `mimirtool rules sync --namespaces=kora` against Grafana's conversion API,
    `<GRAFANA_URL>/api/convert/`: the rules become Grafana-managed rules in the folder `kora`,
    querying the data source `GRAFANA_PROMETHEUS_DATASOURCE_UID`; a rule removed from the
    repository is removed from Grafana, and no other folder is touched;
-3. posts each file of `monitoring/dashboards/` to `/api/dashboards/db` with `overwrite`, keyed by
-   its `uid`.
+4. posts each file of `monitoring/dashboards/` to `/api/dashboards/db` with `overwrite`, keyed by
+   its `uid`, into the folder `kora`.
 
 What Grafana Cloud runs is therefore the monitoring of the release that runs on the server: a
 rolled-back release loads nothing, and the previous one's stays. A failure turns the job red and
