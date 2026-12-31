@@ -22,7 +22,11 @@ changes subnet.
 - The backups record the time of their last success; a timer records the containers' state.
 - A CI job, *Monitoring configuration*, required on `develop` and `main`.
 - Each release loads its alert rules, routing and dashboards into Grafana Cloud, from a GitHub
-  environment `grafana-cloud`, once its deployment is green.
+  environment `grafana-cloud`, once its deployment is green. The stack has no hosted
+  Alertmanager: the rules run as Grafana-managed rules in the folder `kora`, routed by a Discord
+  contact point and a notification policy through Grafana's own alerting, all loaded with one
+  service account token, role *Editor*. While the server sends nothing, its other alerts are held
+  back in the rules themselves.
 - The incident runbook (`docs/development/incident-response.md`) and the production deployment
   diagram (`docs/architecture/deployment-diagram.md`).
 
