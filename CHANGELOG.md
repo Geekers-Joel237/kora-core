@@ -3,7 +3,7 @@
 Releases of the Kora Core API, tagged `api/vX.Y.Z` on `main` (`CONTRIBUTING.md` §3). The mobile app
 is released on its own line, `mobile/vX.Y.Z`.
 
-## Unreleased
+## api/v0.5.0 — 2026-12-31
 
 Operations only: no change to the API or the database schema. **Deploying it is not the usual
 approval alone**: phase 11 of `docs/development/server-setup.md` is followed in its order — the
@@ -22,9 +22,19 @@ changes subnet.
 - The backups record the time of their last success; a timer records the containers' state.
 - A CI job, *Monitoring configuration*, required on `develop` and `main`.
 - Each release loads its alert rules, routing and dashboards into Grafana Cloud, from a GitHub
-  environment `grafana-cloud`, once its deployment is green.
+  environment `grafana-cloud`, once its deployment is green. The stack has no hosted
+  Alertmanager: the rules run as Grafana-managed rules in the folder `kora`, routed by a Discord
+  contact point and a notification policy through Grafana's own alerting, all loaded with one
+  service account token, role *Editor*. While the server sends nothing, its other alerts are held
+  back in the rules themselves.
 - The incident runbook (`docs/development/incident-response.md`) and the production deployment
   diagram (`docs/architecture/deployment-diagram.md`).
+
+### Fixed
+
+- Two vulnerabilities the image scan refused: Spring Boot 4.0.11 brings Tomcat 11.0.30, fixing
+  CVE-2026-118028 in the `RewriteValve`, which Kora does not use; the distroless base moves to a
+  digest carrying glibc `2.41-12+deb13u6`, fixing CVE-2026-136270.
 
 ## api/v0.4.1 — 2026-12-06
 
