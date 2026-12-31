@@ -924,21 +924,23 @@ environment `grafana-cloud` the release cannot load its rules.
 1. **[Grafana Cloud]** `grafana.com`: an account, then a stack in a European region. The account
    opens on a 14-day trial of the paid plan and falls back to the free tier: nothing relies on the
    trial.
-2. **[Grafana Cloud]** *Administration > Access policies*, two policies, one token each:
+2. **[Grafana Cloud]** *Administration > Access policies*, one policy, `kora-alloy`, scope
+   `metrics:write` only, one token: it goes on the server, step 11.3.
+3. **[Grafana Cloud]** From the stack's page, *Prometheus > Details*, note the remote-write URL
+   and the user id. In the stack's Grafana:
+   - *Administration > Users and access > Service accounts*: `kora-dashboards`, role *Editor*, one
+     token, with an expiry date noted in the password manager. *Editor* creates the folder `kora`,
+     sets the rules' provisioning status and writes contact points and policies; it can neither
+     touch data sources, teams nor plugins, nor read a contact point's secrets.
+   - *Connections > Data sources*, the stack's Prometheus, `grafanacloud-<stack>-prom`: its uid,
+     the last segment of the page's address.
 
-   | Policy | Scopes | Token kept |
-   |---|---|---|
-   | `kora-alloy` | `metrics:write` | on the server, step 11.3 |
-   | `kora-rules` | `metrics:read`, `rules:read`, `rules:write`, `alerts:read`, `alerts:write` | in the GitHub environment `grafana-cloud`, step 5 |
-
-3. **[Grafana Cloud]** From the stack's page, note: the Prometheus URL and user id, the
-   remote-write URL, the Alertmanager URL and user id. In the stack's Grafana,
-   *Administration > Users and access > Service accounts*: `kora-dashboards`, role *Editor*, one
-   token.
+   The stack has no hosted Alertmanager: the routing goes to Grafana's own, and nothing more is
+   noted for it.
 4. **[Discord]** A channel `#kora-alerts`, a webhook on it.
 5. **[GitHub]** *Settings > Environments > New environment* `grafana-cloud`: no reviewer, tags
-   `api/v*` only, and its eight secrets, as [deployment.md](./deployment.md) §6 lists them. The
-   release loads the rules, the routing and the dashboards from there.
+   `api/v*` only, its three secrets and its variable, as [deployment.md](./deployment.md) §6
+   lists them. The release loads the routing, the rules and the dashboards from there.
 
 Everything → password manager, entry **Kora — monitoring**.
 
@@ -1088,8 +1090,8 @@ Grafana Cloud* ([monitoring.md §4.2](./monitoring.md#42-loading-the-rules-the-r
 If that job is red, fix its cause — most often a secret of step 11.1.5 — and run the workflow
 again on the tag.
 
-**Check.** The job is green; *Alerting > Alert rules* lists the namespace `kora`, every rule
-*Normal* — except, for an hour, `KoraBackupNeverRecorded` if a backup step has not run since 11.4;
+**Check.** The job is green; *Alerting > Alert rules* lists the folder `kora`, every rule
+*Normal*; *Alerting > Contact points* holds `kora-discord`, and *Notification policies* sends to it — except, for an hour, `KoraBackupNeverRecorded` if a backup step has not run since 11.4;
 *Dashboards* holds *Kora — Machine* and *Kora — Services*.
 
 - [ ] Done

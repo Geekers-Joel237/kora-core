@@ -80,7 +80,7 @@ A release of the API is a tag `api/vX.Y.Z` on `main`. Pushing it runs
 |---|---|---|
 | **Build, scan and publish** | checks the tag is `api/vMAJOR.MINOR.PATCH` on a commit of `main`; builds the image; scans it with Trivy; publishes `ghcr.io/geekers-joel237/kora-core:api-vX.Y.Z` with its SBOM; attests its build provenance, signed through Sigstore | the tag is malformed or off `main`; a fixable HIGH or CRITICAL vulnerability |
 | **Deploy to production** | waits for an approval in the `production` environment, then calls the server over SSH with the tag and the image **digest** | the server refuses, or the release does not become healthy |
-| **Load the monitoring into Grafana Cloud** | once the deployment is green, in the environment `grafana-cloud`: syncs the alert rules of `monitoring/rules/` into the namespace `kora`, loads `monitoring/alertmanager.yaml` with the Discord webhook substituted, imports `monitoring/dashboards/*.json` over Grafana's API ([monitoring.md](./monitoring.md) §4.2) | a secret is missing; Grafana Cloud refuses the rules, the routing or a dashboard |
+| **Load the monitoring into Grafana Cloud** | once the deployment is green, in the environment `grafana-cloud`: loads the Discord contact point and the notification policy of `monitoring/alerting/`, the webhook set in, syncs the alert rules of `monitoring/rules/` as Grafana-managed rules in the folder `kora`, imports `monitoring/dashboards/*.json`, all over Grafana's API ([monitoring.md](./monitoring.md) §4.2) | a secret or the variable is missing; Grafana refuses the routing, the rules or a dashboard |
 | **Discord notification** | posts the outcome, and a warning when the release is deployed but its monitoring not loaded | — |
 
 Verify an image's provenance before trusting it:
@@ -156,7 +156,8 @@ deployment succeeded:
 |---|---|
 | Required reviewers | none |
 | Deployment branches and tags | tags `api/v*` only |
-| Secrets | `GRAFANA_CLOUD_PROMETHEUS_URL` and `GRAFANA_CLOUD_PROMETHEUS_USER`, the stack's Prometheus address, without `/api/prom/push`, and its user id; `GRAFANA_CLOUD_ALERTMANAGER_URL` and `GRAFANA_CLOUD_ALERTMANAGER_USER`; `GRAFANA_CLOUD_RULES_TOKEN`, the `kora-rules` token; `DISCORD_ALERTS_WEBHOOK_URL`, the webhook of `#kora-alerts`; `GRAFANA_URL`, `https://<stack>.grafana.net`; `GRAFANA_DASHBOARDS_TOKEN`, the token of the service account `kora-dashboards` |
+| Secrets | `GRAFANA_URL`, `https://<stack>.grafana.net`; `GRAFANA_PROVISIONING_TOKEN`, the token of the service account `kora-dashboards`, role *Editor*; `DISCORD_ALERTS_WEBHOOK_URL`, the webhook of `#kora-alerts` |
+| Variables | `GRAFANA_PROMETHEUS_DATASOURCE_UID`, the uid of the stack's Prometheus data source, which the rules query |
 
 After the first release, set the package `kora-core` to **public** (*Packages > kora-core >
 Package settings*): the server pulls it without credentials.

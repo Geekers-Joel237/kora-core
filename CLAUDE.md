@@ -29,7 +29,7 @@ docker build -t kora-core:local .   # the production image: distroless, non-root
 CI is `.github/workflows/api-ci.yml`: `unitTest`, `build`, then `sonar` against SonarQube Cloud with
 the `SONAR_TOKEN` secret (ADR-010, `docs/development/ci.md`). No SonarQube runs in the Compose stack.
 A parallel job, *Monitoring configuration*, runs `promtool` on the alert rules and their tests,
-`amtool` on the routing and `alloy validate` on the agent (ADR-016).
+`jq` on the Grafana routing and `alloy validate` on the agent (ADR-016).
 
 Coverage floors live in `config/coverage-floors.properties`, a ratchet: the build fails below
 one and prints the new value above it (`gradle/coverage.gradle`, `docs/development/testing.md` §4).

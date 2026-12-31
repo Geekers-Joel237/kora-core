@@ -15,6 +15,7 @@ groups:
         expr: |
           predict_linear(node_filesystem_avail_bytes{host="kora-prod", mountpoint="/"}[6h], 24 * 3600) < 0
           and node_filesystem_avail_bytes{host="kora-prod", mountpoint="/"} / node_filesystem_size_bytes{host="kora-prod", mountpoint="/"} < 0.3
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         for: 30m
         labels:
           severity: critical
@@ -24,7 +25,9 @@ groups:
           runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#44-the-disk-is-full
 
       - alert: KoraDiskFilling
-        expr: node_filesystem_avail_bytes{host="kora-prod", mountpoint="/"} / node_filesystem_size_bytes{host="kora-prod", mountpoint="/"} < 0.15
+        expr: |
+          node_filesystem_avail_bytes{host="kora-prod", mountpoint="/"} / node_filesystem_size_bytes{host="kora-prod", mountpoint="/"} < 0.15
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         for: 10m
         labels:
           severity: warning
@@ -34,7 +37,9 @@ groups:
           runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#44-the-disk-is-full
 
       - alert: KoraFilesystemReadOnly
-        expr: node_filesystem_readonly{host="kora-prod", mountpoint="/"} == 1
+        expr: |
+          node_filesystem_readonly{host="kora-prod", mountpoint="/"} == 1
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         for: 1m
         labels:
           severity: critical
@@ -44,7 +49,9 @@ groups:
           runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#42-the-database-is-down
 
       - alert: KoraMemoryPressure
-        expr: rate(node_pressure_memory_waiting_seconds_total{host="kora-prod"}[5m]) > 0.1
+        expr: |
+          rate(node_pressure_memory_waiting_seconds_total{host="kora-prod"}[5m]) > 0.1
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         for: 10m
         labels:
           severity: warning
@@ -63,7 +70,11 @@ groups:
           description: "{{ $value | humanizePercentage }} stolen by other tenants of the host. Load-test results taken now are not representative."
 
       - alert: KoraClockDrift
-        expr: abs(node_timex_offset_seconds{host="kora-prod"}) > 1 or node_timex_sync_status{host="kora-prod"} == 0
+        expr: |
+          (
+            abs(node_timex_offset_seconds{host="kora-prod"}) > 1 or node_timex_sync_status{host="kora-prod"} == 0
+          )
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         for: 10m
         labels:
           severity: warning
@@ -84,7 +95,9 @@ groups:
           runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#3-from-a-symptom-to-a-procedure
 
       - alert: KoraAppNotReady
-        expr: probe_success{host="kora-prod", job="app-readiness"} == 0
+        expr: |
+          probe_success{host="kora-prod", job="app-readiness"} == 0
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         for: 2m
         labels:
           severity: critical
@@ -94,7 +107,9 @@ groups:
           runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#41-the-application-is-down
 
       - alert: KoraPostgresDown
-        expr: pg_up{host="kora-prod"} == 0
+        expr: |
+          pg_up{host="kora-prod"} == 0
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         for: 1m
         labels:
           severity: critical
@@ -103,7 +118,9 @@ groups:
           runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#42-the-database-is-down
 
       - alert: KoraWalArchiveFailing
-        expr: pg_archiver_failing{host="kora-prod"} == 1
+        expr: |
+          pg_archiver_failing{host="kora-prod"} == 1
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         for: 5m
         labels:
           severity: critical
@@ -113,7 +130,9 @@ groups:
           runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#44-the-disk-is-full
 
       - alert: KoraWalArchiveBacklog
-        expr: pg_archiver_pending_segments{host="kora-prod"} > 5
+        expr: |
+          pg_archiver_pending_segments{host="kora-prod"} > 5
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         for: 15m
         labels:
           severity: critical
@@ -135,8 +154,11 @@ groups:
 
       - alert: KoraBackupStale
         expr: |
-          time() - kora_backup_last_success_timestamp_seconds{host="kora-prod", kind=~"dump|base"} > 26 * 3600
-          or time() - kora_backup_last_success_timestamp_seconds{host="kora-prod", kind="verify"} > 8 * 86400
+          (
+            time() - kora_backup_last_success_timestamp_seconds{host="kora-prod", kind=~"dump|base"} > 26 * 3600
+            or time() - kora_backup_last_success_timestamp_seconds{host="kora-prod", kind="verify"} > 8 * 86400
+          )
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         for: 10m
         labels:
           severity: critical
@@ -147,9 +169,12 @@ groups:
 
       - alert: KoraBackupNeverRecorded
         expr: |
-          absent(kora_backup_last_success_timestamp_seconds{host="kora-prod", kind="dump"})
-          or absent(kora_backup_last_success_timestamp_seconds{host="kora-prod", kind="base"})
-          or absent(kora_backup_last_success_timestamp_seconds{host="kora-prod", kind="verify"})
+          (
+            absent(kora_backup_last_success_timestamp_seconds{host="kora-prod", kind="dump"})
+            or absent(kora_backup_last_success_timestamp_seconds{host="kora-prod", kind="base"})
+            or absent(kora_backup_last_success_timestamp_seconds{host="kora-prod", kind="verify"})
+          )
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         for: 1h
         labels:
           severity: warning
@@ -159,7 +184,9 @@ groups:
           runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#410-a-backup-fails
 
       - alert: KoraContainerDown
-        expr: kora_container_up{host="kora-prod"} == 0
+        expr: |
+          kora_container_up{host="kora-prod"} == 0
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         for: 2m
         labels:
           severity: critical
@@ -168,7 +195,9 @@ groups:
           runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#3-from-a-symptom-to-a-procedure
 
       - alert: KoraContainerUnhealthy
-        expr: kora_container_healthy{host="kora-prod"} == 0
+        expr: |
+          kora_container_healthy{host="kora-prod"} == 0
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         for: 2m
         labels:
           severity: critical
@@ -177,7 +206,9 @@ groups:
           runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#3-from-a-symptom-to-a-procedure
 
       - alert: KoraContainerRestarted
-        expr: changes(kora_container_started_time_seconds{host="kora-prod"}[10m]) > 0
+        expr: |
+          changes(kora_container_started_time_seconds{host="kora-prod"}[10m]) > 0
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         labels:
           severity: warning
         annotations:
@@ -186,7 +217,11 @@ groups:
           runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#41-the-application-is-down
 
       - alert: KoraContainerOOM
-        expr: increase(kora_container_oom_kills_total{host="kora-prod"}[10m]) > 0 or kora_container_oom_killed{host="kora-prod"} == 1
+        expr: |
+          (
+            increase(kora_container_oom_kills_total{host="kora-prod"}[10m]) > 0 or kora_container_oom_killed{host="kora-prod"} == 1
+          )
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         labels:
           severity: critical
         annotations:
@@ -197,6 +232,7 @@ groups:
         expr: |
           kora_container_memory_bytes{host="kora-prod"}
             / kora_container_memory_limit_bytes{host="kora-prod"} > 0.9
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         for: 10m
         labels:
           severity: warning
@@ -205,7 +241,9 @@ groups:
           description: "{{ $value | humanizePercentage }} of its limit."
 
       - alert: KoraContainerStateStale
-        expr: time() - node_textfile_mtime_seconds{host="kora-prod", file=~".*kora-containers\\.prom"} > 120
+        expr: |
+          time() - node_textfile_mtime_seconds{host="kora-prod", file=~".*kora-containers\\.prom"} > 120
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         for: 2m
         labels:
           severity: warning
@@ -236,7 +274,9 @@ groups:
           runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#48-tls
 
       - alert: KoraAgentSendFailing
-        expr: rate(prometheus_remote_storage_samples_failed_total{host="kora-prod"}[10m]) > 0
+        expr: |
+          rate(prometheus_remote_storage_samples_failed_total{host="kora-prod"}[10m]) > 0
+          unless on(host) absent_over_time(up{host="kora-prod", job="node"}[5m])
         for: 15m
         labels:
           severity: warning

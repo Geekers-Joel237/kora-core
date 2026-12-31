@@ -1,6 +1,6 @@
 # ADR-016 — Infrastructure Monitoring: One Agent on the Server, Everything Else Off It
 
-**Date**: 2026-12-12, revised 2026-12-24
+**Date**: 2026-12-12, revised 2026-12-24 and 2026-12-31
 **Status**: Proposed
 **Authors**: Kora Core Engineering — Ivan Joël Tchatchoua Bayon
 **Related**: ADR-012 — The server stack · ADR-014, ADR-015 — Backups ·
@@ -39,7 +39,9 @@ centralised logs without PII and access-controlled dashboards (Step 10).
 | **The WAL archive watched by failure and backlog**: the last attempt failed, or segments wait on disk (`pg_ls_archive_statusdir`) | the age of the last archived segment | On a quiet database no segment is written, so nothing is archived for hours and an age-based alert would fire with nothing wrong. `pg_stat_archiver` is not among the exporter's collectors: a custom query reads it, run in the tests as `kora_monitor` |
 | **Backups report the time of their last success**, a file read by Alloy | a ping to a heartbeat service | A backup that stops running is silent; a timestamp that ages is not. It needs no other account |
 | **A public `/health`**, rewritten by Caddy to `/actuator/health/readiness` | probing `/` | The external probe needs an answer that means *ready*. It returns `{"status":"UP"}` or 503 and no detail; `/actuator/**` stays closed |
-| **Alert rules as Prometheus rule files in the repository, tested by `promtool test rules` in CI** | rules written in Grafana's interface | A rule is code: reviewed in a diff, tested, and portable to any Prometheus-compatible store. CI also checks the Alertmanager configuration with `amtool` and the agent's with `alloy validate` |
+| **Alert rules as Prometheus rule files in the repository, tested by `promtool test rules` in CI** | rules written in Grafana's interface | A rule is code: reviewed in a diff, tested, and portable to any Prometheus-compatible store. CI also checks the routing's two files with `jq` and the agent's configuration with `alloy validate` |
+| **The rules run as Grafana-managed rules, their alerts routed by Grafana's own Alertmanager** (2026-12-31) | Mimir's ruler and a hosted Alertmanager, loaded by `mimirtool alertmanager load`; importing `alertmanager.yaml` through Grafana's conversion API | A stack created now has no hosted Alertmanager: only Grafana's own. The rule files stay Prometheus files, tested by `promtool`; `mimirtool rules sync` converts them through `<GRAFANA_URL>/api/convert/`. The routing is a contact point and a notification policy, loaded through the provisioning API, generally available but deprecated without a date; its successor, `notifications.alerting.grafana.app/v1beta1`, is still in beta, and the switch is one step of the release. Importing an Alertmanager file is a preview, off by default, and routes only the rules that name it |
+| **The agent's silence holds the server's other alerts back in the rules themselves**, `unless on(host)` the condition of `KoraAgentDown` | an inhibition rule | Grafana's notification policies have none. In the expression, `promtool` proves it: a test stops the agent and expects `KoraBackupNeverRecorded`, an `absent()` rule, to stay quiet |
 | **Rules, routing and dashboards loaded by the release**, a job of `api-release.yml` after the approved deployment, in an environment `grafana-cloud` of its own | loading them by hand with `mimirtool` and the import page | By hand, what Grafana Cloud runs drifts from the repository: a merged rule never loaded, a change made in the interface. Loaded by the release, Grafana Cloud runs the monitoring of the release on the server, and a rolled-back release loads nothing. Its environment has no reviewer: the deployment it follows was approved |
 | **Alerts to their own Discord channel**, `#kora-alerts`, critical at once, warnings grouped | the deployments' channel | An alert must not drown in release notices |
 | **Both dashboards in the repository**, *Kora — Machine* and *Kora — Services*, on the same labels and thresholds as the alerts | the community's *Node Exporter Full* for the machine | A generic dashboard has some thirty panels for any server, its own variables and none of Kora's labels or thresholds; a level held to a reviewed file for its rules and not for its view drifts. The community one stays importable beside it |
@@ -62,8 +64,9 @@ centralised logs without PII and access-controlled dashboards (Step 10).
   billed or the store moves.
 - Alerting depends on Grafana Cloud being up. Leaving it means changing a `remote_write` URL and
   loading the same rule files elsewhere: remote_write, PromQL and dashboard JSON are open formats.
-- Two new secrets — the agent's write-only token on the server, the rules token off it — and one
-  new database password.
+- Two new secrets — the agent's write-only token on the server, the service account's token off
+  it, which loads the routing, the rules and the dashboards with the role *Editor*, no more — and
+  one new database password.
 
 Revisit when a second server appears, when the series cap binds, or at Step 9, where the agent
 becomes a DaemonSet, and the fixed addresses and the container script go away.
@@ -77,11 +80,11 @@ Each phase gives its goal and how it is checked. The server steps, with their co
 
 | Phase | Where | Goal | Checked by | Status |
 |---|---|---|---|---|
-| 0. Accounts | Grafana Cloud, Discord | a stack in Europe; the tokens `kora-alloy` (`metrics:write`) and `kora-rules` (rules and alerts); a webhook on `#kora-alerts` | the webhook posts; `kora-alloy` cannot read | ☐ |
+| 0. Accounts | Grafana Cloud, Discord | a stack in Europe; the token `kora-alloy` (`metrics:write`); the service account `kora-dashboards` (*Editor*) and its token; a webhook on `#kora-alerts` | the webhook posts; `kora-alloy` cannot read | ☐ |
 | 1. Prepare the server | repository + server | fixed addresses; `kora_monitor`; Caddy's internal metrics and `/health`; the backups' and containers' textfiles; the `alloy` service; `alloy.env`; `kora-net` recreated | `MonitoringDatabaseRoleTest`; `/health` answers `UP`; port 9180 closed from outside | ☐ |
 | 2. Level 1 | repository | the host: CPU with steal, memory and pressure, disks, network, clock | `up{job="node"} == 1`; under 1 500 series | ☐ |
 | 3. Level 2 | repository | containers, application readiness, PostgreSQL and its WAL archive, Caddy, backups, the agent itself | each job `up == 1`; under 4 000 series in all | ☐ |
-| 4. Alerts | repository + Grafana Cloud | 24 rules, tested, and the Discord receiver, loaded by the release; the external probe `kora-health` | CI green; the release's job green; a test alert reaches `#kora-alerts` | ☐ |
+| 4. Alerts | repository + Grafana Cloud | 24 rules, tested, and the Discord contact point and its policy, loaded by the release; the external probe `kora-health` | CI green; the release's job green; a test alert reaches `#kora-alerts` | ☐ |
 | 5. Dashboards | Grafana Cloud | *Kora — Machine* and *Kora — Services*, from the repository, imported by the release | opened from a phone | ☐ |
 | 6. Documentation | repository | `monitoring.md`, `server-setup.md` phase 11, the runbook, the deployment diagram | — | ☐ |
 | 7. Prove every alert | server | each alert fired once, end to end (`monitoring.md` §6) | every row of the table ticked | ☐ |

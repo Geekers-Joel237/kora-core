@@ -1,0 +1,16 @@
+{
+  "receiver": "kora-discord",
+  "group_by": ["alertname", "host"],
+  "group_wait": "5m",
+  "group_interval": "10m",
+  "repeat_interval": "12h",
+  "routes": [
+    {
+      "receiver": "kora-discord",
+      "object_matchers": [["severity", "=", "critical"]],
+      "group_wait": "30s",
+      "group_interval": "5m",
+      "repeat_interval": "1h"
+    }
+  ]
+}
