@@ -3,6 +3,7 @@ package com.geekersjoel237.koracore.shared.integration.persistence;
 import com.geekersjoel237.koracore.shared.e2e.TestMailConfig;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -25,6 +26,10 @@ public abstract class AbstractRepositoryTest {
     @DynamicPropertySource
     static void overridePostgresProperties(DynamicPropertyRegistry registry) {
         KoraPostgres.register(POSTGRES, registry);
+    }
+
+    protected static JdbcTemplate asMonitor() {
+        return KoraPostgres.asMonitor(POSTGRES);
     }
 
     protected static SingleConnectionDataSource ownerTransaction() {

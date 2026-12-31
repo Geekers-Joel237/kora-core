@@ -46,6 +46,10 @@
             "integration_id": 15368
           },
           {
+            "context": "Monitoring configuration",
+            "integration_id": 15368
+          },
+          {
             "context": "Branch and base",
             "integration_id": 15368
           },

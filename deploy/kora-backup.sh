@@ -5,6 +5,7 @@ umask 077
 KORA_HOME=${KORA_HOME:-/opt/kora}
 BACKUP_ENV=${KORA_BACKUP_ENV:-$KORA_HOME/backup.env}
 WALG_ENV=${KORA_WALG_ENV:-$KORA_HOME/walg.env}
+METRICS_DIR=${KORA_METRICS_DIR:-/var/lib/kora-metrics}
 WALG=/usr/local/bin/wal-g
 CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
 WALG_RETAIN_FULL=7
@@ -45,6 +46,18 @@ postgres_container() {
   printf '%s\n' "$container"
 }
 
+record_success() {
+  [ -d "$METRICS_DIR" ] || return 0
+  file="$METRICS_DIR/kora-backup-$1.prom"
+  {
+    echo '# HELP kora_backup_last_success_timestamp_seconds When a backup step last succeeded.'
+    echo '# TYPE kora_backup_last_success_timestamp_seconds gauge'
+    echo "kora_backup_last_success_timestamp_seconds{kind=\"$1\"} $(date +%s)"
+  } > "$file.tmp"
+  chmod 644 "$file.tmp"
+  mv "$file.tmp" "$file"
+}
+
 backup() {
   postgres_container > /dev/null
   dump=$(mktemp)
@@ -60,6 +73,7 @@ backup() {
     --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune --quiet \
     || fail "kora-backup: the dump is stored, but the retention policy failed"
   echo "kora-backup: dump of $(wc -c < "$dump") bytes stored"
+  record_success dump
 }
 
 base() {
@@ -71,6 +85,7 @@ base() {
   compose exec -T postgres wal-g delete retain FULL "$WALG_RETAIN_FULL" --confirm \
     || fail "kora-backup: the base backup is stored, but the retention policy failed"
   echo "kora-backup: base backup stored, the last $WALG_RETAIN_FULL kept"
+  record_success base
 }
 
 query() {
@@ -147,6 +162,7 @@ verify() {
   result="restores verified, every transaction balanced — $dump_result; $pitr_result"
   echo "kora-backup: $result"
   notify "✅ $result"
+  record_success verify
 }
 
 case "${1:-}" in

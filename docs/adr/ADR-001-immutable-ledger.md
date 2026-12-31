@@ -241,6 +241,11 @@ Will be revisited in Step 9 with Redis balance cache as an optional L1 cache lay
 
 ## Incident Recovery Procedure
 
+> **Superseded on 2026-12-12.** The SQL below predates the rename of `operations` to
+> `ledger_entries` and the two database roles; it no longer runs. The current procedure is
+> [incident-response.md §5.2](../development/incident-response.md#52-a-cached-balance-diverges).
+> The text is kept as it was decided.
+
 If `balance_amount` is found to have diverged from the ledger (detected by audit
 or monitoring):
 ```sql

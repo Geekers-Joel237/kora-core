@@ -1,0 +1,177 @@
+// Levels 1 and 2 of production monitoring (ADR-016): the machine, then each service.
+// Everything is scraped every 30 s and sent to Grafana Cloud; nothing is kept here
+// beyond the write-ahead log of what is not sent yet.
+
+prometheus.remote_write "grafana_cloud" {
+	external_labels = {
+		host = "kora-prod",
+	}
+
+	endpoint {
+		url = sys.env("GRAFANA_CLOUD_PROMETHEUS_URL")
+
+		basic_auth {
+			username = sys.env("GRAFANA_CLOUD_PROMETHEUS_USER")
+			password = sys.env("GRAFANA_CLOUD_TOKEN")
+		}
+	}
+}
+
+// Runtime metrics of the exporters themselves cost series and say nothing about Kora.
+prometheus.relabel "trim" {
+	forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+
+	rule {
+		source_labels = ["__name__"]
+		regex         = "go_.+|process_.+|promhttp_.+|caddy_admin_.+|node_scrape_collector_.+|node_textfile_scrape_error|pg_exporter_.+|blackbox_exporter_.+"
+		action        = "drop"
+	}
+}
+
+// --- Level 1: the machine ----------------------------------------------------
+
+prometheus.exporter.unix "host" {
+	procfs_path = "/host/proc"
+	sysfs_path  = "/host/sys"
+	rootfs_path = "/host/root"
+
+	set_collectors = [
+		"cpu",
+		"diskstats",
+		"filesystem",
+		"loadavg",
+		"meminfo",
+		"netdev",
+		"pressure",
+		"stat",
+		"textfile",
+		"time",
+		"timex",
+		"uname",
+		"vmstat",
+	]
+
+	filesystem {
+		fs_types_exclude     = "^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tmpfs|tracefs)$"
+		mount_points_exclude = "^/(dev|proc|run|sys|snap|var/lib/docker/.+)($|/)"
+	}
+
+	netdev {
+		device_exclude = "^(lo|docker0|br-.+|veth.+)$"
+	}
+
+	// The backups' last success (deploy/kora-backup.sh) and the containers' state
+	// (deploy/kora-container-metrics.sh).
+	textfile {
+		directory = "/var/lib/kora-metrics"
+	}
+}
+
+discovery.relabel "host" {
+	targets = prometheus.exporter.unix.host.targets
+
+	rule {
+		target_label = "job"
+		replacement  = "node"
+	}
+}
+
+prometheus.scrape "host" {
+	targets         = discovery.relabel.host.output
+	scrape_interval = "30s"
+	forward_to      = [prometheus.relabel.trim.receiver]
+}
+
+// --- Level 2: each service, seen by what it does ----------------------------
+
+// The application, ready or not, probed directly on its fixed address: without Caddy.
+prometheus.exporter.blackbox "app" {
+	config = "{ modules: { http_2xx: { prober: http, timeout: 5s } } }"
+
+	target {
+		name    = "app"
+		address = string.format("http://10.250.0.20:%s/actuator/health/readiness", sys.env("SERVER_PORT"))
+		module  = "http_2xx"
+	}
+}
+
+discovery.relabel "app" {
+	targets = prometheus.exporter.blackbox.app.targets
+
+	rule {
+		target_label = "job"
+		replacement  = "app-readiness"
+	}
+}
+
+prometheus.scrape "app" {
+	targets         = discovery.relabel.app.output
+	scrape_interval = "30s"
+	forward_to      = [prometheus.relabel.trim.receiver]
+}
+
+// PostgreSQL, as kora_monitor: pg_monitor, never a row.
+prometheus.exporter.postgres "kora" {
+	data_source_names = [
+		string.format(
+			"postgresql://%s:%s@10.250.0.10:5432/%s?sslmode=disable",
+			sys.env("POSTGRES_MONITOR_USER"),
+			sys.env("POSTGRES_MONITOR_PASSWORD"),
+			sys.env("POSTGRES_DB"),
+		),
+	]
+	custom_queries_config_path = "/etc/alloy/postgres-queries.yaml"
+}
+
+discovery.relabel "postgres" {
+	targets = prometheus.exporter.postgres.kora.targets
+
+	rule {
+		target_label = "job"
+		replacement  = "postgres"
+	}
+}
+
+prometheus.scrape "postgres" {
+	targets         = discovery.relabel.postgres.output
+	scrape_interval = "30s"
+	forward_to      = [prometheus.relabel.trim.receiver]
+}
+
+// Caddy's own metrics, on its internal site: requests, errors, latency, upstream.
+prometheus.scrape "caddy" {
+	targets = [{
+		__address__ = "10.250.0.30:9180",
+		job         = "caddy",
+	}]
+	scrape_interval = "30s"
+	forward_to      = [prometheus.relabel.trim.receiver]
+}
+
+// The agent itself: a remote write that fails is seen before the data goes missing.
+prometheus.exporter.self "alloy" { }
+
+discovery.relabel "alloy" {
+	targets = prometheus.exporter.self.alloy.targets
+
+	rule {
+		target_label = "job"
+		replacement  = "alloy"
+	}
+}
+
+prometheus.scrape "alloy" {
+	targets         = discovery.relabel.alloy.output
+	scrape_interval = "60s"
+	forward_to      = [prometheus.relabel.alloy_essentials.receiver]
+}
+
+prometheus.relabel "alloy_essentials" {
+	forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+
+	rule {
+		source_labels = ["__name__"]
+		regex         = "alloy_build_info|alloy_component_controller_running_components|alloy_component_evaluation_.+|prometheus_remote_storage_.+|prometheus_remote_write_wal_.+"
+		action        = "keep"
+	}
+}
