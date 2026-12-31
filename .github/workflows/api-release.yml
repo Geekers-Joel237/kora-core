@@ -238,6 +238,34 @@ jobs:
             exit 1
           fi
 
+      - name: Check the data source and prepare the folder kora
+        id: folder
+        env:
+          GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+          GRAFANA_PROVISIONING_TOKEN: ${{ secrets.GRAFANA_PROVISIONING_TOKEN }}
+          GRAFANA_PROMETHEUS_DATASOURCE_UID: ${{ vars.GRAFANA_PROMETHEUS_DATASOURCE_UID }}
+        run: |
+          set -o pipefail
+          api="${GRAFANA_URL%/}/api"
+          grafana() {
+            curl --fail-with-body --silent --show-error --max-time 30 \
+              -H "Authorization: Bearer $GRAFANA_PROVISIONING_TOKEN" \
+              -H "Content-Type: application/json" "$@"
+          }
+          query=$(jq -n --arg uid "$GRAFANA_PROMETHEUS_DATASOURCE_UID" \
+            '{ from: "now-5m", to: "now", queries: [ { refId: "A", datasource: { uid: $uid }, expr: "vector(1)", instant: true } ] }')
+          if ! printf '%s' "$query" | grafana -X POST --data-binary @- "$api/ds/query" > /dev/null; then
+            echo "::error::GRAFANA_PROMETHEUS_DATASOURCE_UID does not name a Prometheus data source of the stack: take the last segment of its page's address, not the Prometheus user id"
+            exit 1
+          fi
+          folders=$(grafana "$api/folders" | jq -r '[.[] | select(.title == "kora") | .uid]')
+          case $(printf '%s' "$folders" | jq length) in
+            0) uid=$(grafana -X POST --data-binary '{"title":"kora"}' "$api/folders" | jq -r .uid) ;;
+            1) uid=$(printf '%s' "$folders" | jq -r '.[0]') ;;
+            *) echo "::error::More than one folder is titled kora"; exit 1 ;;
+          esac
+          echo "uid=$uid" >> "$GITHUB_OUTPUT"
+
       - name: Load the alert routing
         env:
           GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
@@ -281,9 +309,11 @@ jobs:
           GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
           GRAFANA_PROVISIONING_TOKEN: ${{ secrets.GRAFANA_PROVISIONING_TOKEN }}
           TAG: ${{ github.ref_name }}
+          FOLDER_UID: ${{ steps.folder.outputs.uid }}
         run: |
           for file in monitoring/dashboards/*.json; do
-            jq --arg tag "$TAG" '{ dashboard: (. | del(.id)), overwrite: true, message: ("Release " + $tag) }' "$file" \
+            jq --arg tag "$TAG" --arg folder "$FOLDER_UID" \
+                '{ dashboard: (. | del(.id)), folderUid: $folder, overwrite: true, message: ("Release " + $tag) }' "$file" \
               | curl --fail-with-body --silent --show-error --max-time 30 \
                   -H "Authorization: Bearer $GRAFANA_PROVISIONING_TOKEN" \
                   -H "Content-Type: application/json" \

@@ -3,6 +3,20 @@
 Releases of the Kora Core API, tagged `api/vX.Y.Z` on `main` (`CONTRIBUTING.md` §3). The mobile app
 is released on its own line, `mobile/vX.Y.Z`.
 
+## api/v0.5.1 — 2026-12-31
+
+Operations only, and deployed with the usual approval: nothing to do by hand on the server.
+
+### Fixed
+
+- The monitoring agent restarted in a loop and the server sent no metric: it ran as root without
+  capabilities, which cannot enter the `/var/lib/alloy` its image gives to the user `473`. It now
+  runs as that user, and as root no longer.
+- The first load into a new stack refused the second rule group with a 404, the folder `kora`
+  created by the first one not yet found. The release creates the folder first, and checks the
+  data source's uid before using it.
+- The dashboards were imported outside the folder `kora`; they now go into it.
+
 ## api/v0.5.0 — 2026-12-31
 
 Operations only: no change to the API or the database schema. **Deploying it is not the usual
