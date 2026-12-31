@@ -155,6 +155,9 @@ services:
   alloy:
     image: 'grafana/alloy:v1.23.0-distroless@sha256:f32c54112419f9e6e101052b0e2b3f2ef12e2ccd072a7d54e3fe0cfdbb58c08a'
     container_name: kora-alloy
+    # The image's own alloy user, owner of /var/lib/alloy: root without
+    # capabilities cannot enter it.
+    user: '473:473'
     network_mode: host
     # alloy.env: the Grafana Cloud endpoint and the write-only token. The
     # database password comes from .env, like the application's.
