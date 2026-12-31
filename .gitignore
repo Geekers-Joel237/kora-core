@@ -50,3 +50,5 @@ release.env.previous
 # The backup secrets of a server (deploy/*.env.example)
 backup.env
 walg.env
+# The monitoring agent's Grafana Cloud token (deploy/alloy.env.example)
+alloy.env

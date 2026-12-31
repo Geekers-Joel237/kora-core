@@ -222,6 +222,7 @@ why monitoring is never in the base file: `management.endpoint.health.show-detai
 | `POSTGRES_USER` `POSTGRES_PASSWORD` | Compose only — superuser, initialises a fresh volume | — |
 | `POSTGRES_MIGRATION_USER` `POSTGRES_MIGRATION_PASSWORD` | Compose (role script) + `application.yaml` → `spring.flyway.*` | all |
 | `POSTGRES_APP_USER` `POSTGRES_APP_PASSWORD` | Compose (role script) + `application.yaml` → `spring.datasource.*` and the `app_role` Flyway placeholder | all |
+| `POSTGRES_MONITOR_USER` `POSTGRES_MONITOR_PASSWORD` | Compose (role script) + the `alloy` service of `docker-compose.prod.yml` | — |
 | `JWT_ACCESS_SECRET` `JWT_REFRESH_SECRET` | `application.yaml` | all |
 | `SERVER_PORT` | `application.yaml` | all |
 | `MAIL_HOST` `MAIL_SMTP_PORT` | Compose + `application.yaml` | all |

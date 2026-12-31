@@ -197,13 +197,67 @@ jobs:
             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress \
             --timeout 15m --skip-version-check
 
+  monitoring:
+    name: Monitoring configuration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            *.actions.githubusercontent.com:443
+            registry-1.docker.io:443
+            auth.docker.io:443
+            production.cloudflare.docker.com:443
+            production.cloudfront.docker.com:443
+            docker-images-prod.s3.dualstack.us-east-1.amazonaws.com:443
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Alert rules are valid, and behave as their tests say
+        run: |
+          docker run --rm -v "$PWD/monitoring/rules:/rules:ro" -w /rules --entrypoint promtool \
+            prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c \
+            check rules kora-infrastructure.yaml
+          docker run --rm -v "$PWD/monitoring/rules:/rules:ro" -w /rules --entrypoint promtool \
+            prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c \
+            test rules tests/kora-infrastructure-test.yaml
+
+      - name: The alert routing is valid
+        run: |
+          jq -e '.type == "discord" and .settings.url == "<DISCORD_ALERTS_WEBHOOK_URL>" and (.uid | length > 0)' \
+            monitoring/alerting/contact-point.json > /dev/null
+          jq -e --slurpfile contact monitoring/alerting/contact-point.json \
+            '[.. | objects | select(has("receiver")) | .receiver] | length > 0 and all(. == $contact[0].name)' \
+            monitoring/alerting/notification-policy.json > /dev/null
+
+      - name: The agent's configuration is valid
+        run: |
+          docker run --rm -v "$PWD/monitoring/alloy:/alloy:ro" \
+            grafana/alloy:v1.23.0-distroless@sha256:f32c54112419f9e6e101052b0e2b3f2ef12e2ccd072a7d54e3fe0cfdbb58c08a \
+            validate /alloy/config.alloy
+
+      - name: The server scripts parse
+        run: |
+          for script in deploy/*.sh; do sh -n "$script"; done
+
   notify:
     name: Discord notification
-    needs: [ build, image ]
+    needs: [ build, image, monitoring ]
     environment: discord
     if: >-
       always() &&
       needs.build.result != 'cancelled' && needs.image.result != 'cancelled' &&
+      needs.monitoring.result != 'cancelled' &&
       (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -219,7 +273,7 @@ jobs:
       - name: Post the result to Discord
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          RESULT: ${{ needs.build.result == 'success' && needs.image.result == 'success' && 'success' || 'failure' }}
+          RESULT: ${{ needs.build.result == 'success' && needs.image.result == 'success' && needs.monitoring.result == 'success' && 'success' || 'failure' }}
           EVENT: ${{ github.event_name }}
           HEAD_REF: ${{ github.head_ref || github.ref_name }}
           BASE_REF: ${{ github.base_ref }}

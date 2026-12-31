@@ -17,6 +17,7 @@ Runs on every pull request into `develop` or `main`, and on every push to them.
 | `./gradlew build` | any test level, an architecture test, the API contract or a coverage floor fails |
 | `./gradlew sonar` — on a push to `develop` and a pull request into it | the SonarQube Cloud quality gate fails (`sonar.qualitygate.wait=true`) |
 | **Container image**, a job of its own, in parallel | the production image does not build, or Trivy finds a fixable HIGH or CRITICAL vulnerability in it — the scan a release runs too ([deployment.md](./deployment.md) §6) |
+| **Monitoring configuration**, a job of its own, in parallel | an alert rule does not parse or its `promtool` tests fail; the Discord contact point or the notification policy is malformed, or the policy names another receiver; the agent's configuration does not validate; a script of `deploy/` has a syntax error (ADR-016) |
 
 A failed test is printed in the log of the step that ran it, with its class, its name and its
 message: `testLogging` in `build.gradle`, the same output as on a workstation.
@@ -137,10 +138,10 @@ The applied rulesets are committed, and changed in the same pull request as any 
 
 | Ruleset | Targets | Rules |
 |---|---|---|
-| `develop.json`, `main.json` | the branch | no deletion, no force-push; a pull request with **0 approvals** — GitHub refuses self-approval, so a second account would only fake it — every conversation resolved, **merge commits only**; the six required checks, from GitHub Actions only, on a branch **up to date** with its base |
+| `develop.json`, `main.json` | the branch | no deletion, no force-push; a pull request with **0 approvals** — GitHub refuses self-approval, so a second account would only fake it — every conversation resolved, **merge commits only**; the seven required checks, from GitHub Actions only, on a branch **up to date** with its base |
 | `release-tags.json` | `api/v*`, `mobile/v*` | a release tag can be neither deleted nor moved |
 
-The six required checks are *API build and quality gate*, *Container image* and the four Git
+The seven required checks are *API build and quality gate*, *Container image*, *Monitoring configuration* and the four Git
 Flow checks. The
 Discord notification is not one. The **bypass list is empty**: the administrator is held to the
 rules too. Breaking glass is a pull request that changes the ruleset, labelled

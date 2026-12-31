@@ -37,6 +37,7 @@ it. Tick it once the check passes. The reasons behind the design are in
 | [8. First deployment](#8-first-deployment) | `api/v0.3.0` in production, checked from outside | ☐ |
 | [9. Backups](#9-backups) | the ledger survives the loss of the server | ☐ |
 | [10. Point-in-time recovery](#10-point-in-time-recovery) | at most a minute lost; back to any instant of the last week | ☐ |
+| [11. Monitoring](#11-monitoring) | the machine and each service watched from outside; an alert in Discord within minutes | ☐ |
 
 ---
 
@@ -402,7 +403,7 @@ can log in. A relay keeps these mails out of spam folders, which a VPS sending o
 | `MAIL_SMTP_PORT` | `587` |
 | `MAIL_USERNAME` | the SMTP login |
 | `MAIL_PASSWORD` | the SMTP key |
-| `MAIL_FROM` | `noreply@<DOMAIN>` |
+| `MAIL_FROM` | `noreply@<DOMAIN>` — on the domain Brevo authenticated in 5.2, **never `<API_DOMAIN>`**: the authentication does not cover subdomains, and Brevo accepts the message, Kora logs `Mail sent`, and it never arrives |
 
 **Check.** The command of step 4.3 still prints `valid`.
 
@@ -748,15 +749,28 @@ container borrows it read-only.
 
 ```bash
 cd /tmp
-curl -fsSLO https://github.com/wal-g/wal-g/releases/download/v3.0.10/wal-g-pg-24.04-amd64.tar.gz
-echo "03ead332e08282be8e57dc10762fd2c418ba6a38262f6e3d096252ef45339fd5  wal-g-pg-24.04-amd64.tar.gz" | sha256sum -c
+curl -fsSLO https://github.com/wal-g/wal-g/releases/download/v3.0.9/wal-g-pg-24.04-amd64.tar.gz
+echo "444ce216230c254edef803e098a59a1746806da3e0d55671d7b0f0082db14ef4  wal-g-pg-24.04-amd64.tar.gz" | sha256sum -c
 tar -xzf wal-g-pg-24.04-amd64.tar.gz
 sudo install -o root -g root -m 755 wal-g-pg-24.04-amd64 /usr/local/bin/wal-g
 rm wal-g-pg-24.04-amd64 wal-g-pg-24.04-amd64.tar.gz
 wal-g --version
 ```
 
-**Check.** `sha256sum` answers `OK`; `wal-g --version` answers `v3.0.10`.
+**Check.** `sha256sum` answers `OK`; `wal-g --version` answers `v3.0.9`.
+
+Not v3.0.10: it reserves each base backup's name with a conditional write (`If-None-Match`),
+which Backblaze B2 refuses with `501 NotImplemented`, and it has no setting to skip it (ADR-015).
+
+**Later, after replacing the binary or editing `walg.env`**, recreate the PostgreSQL container: it
+reads `walg.env` when it is created, and a mounted file stays the one it was started with.
+
+```bash
+sudo -iu kora-deploy
+cd /opt/kora
+docker compose --env-file .env --env-file release.env -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate --wait postgres
+exit
+```
 
 - [ ] Done
 
@@ -888,6 +902,221 @@ sudo journalctl -u kora-backup-base -u kora-backup-verify --since today
 **Check.** The journal shows *base backup stored*, then *restores verified, every transaction
 balanced — dump: …; point in time: …, latest entry …*; `systemctl list-timers 'kora-*'` shows
 three timers.
+
+- [ ] Done
+
+---
+
+## 11. Monitoring
+
+**Goal of the phase.** The machine and each of its services watched from outside the server, an
+alert in Discord within minutes (ADR-016, [monitoring.md](./monitoring.md)). It comes with the
+first release carrying `monitoring/`. **The order matters**: 11.1 to 11.4 before approving that
+release, 11.5 right before it — without `alloy.env` the new stack does not start, and without the
+environment `grafana-cloud` the release cannot load its rules.
+
+### 11.1 [Grafana Cloud + Discord + GitHub] The accounts
+
+**Goal.** Where the metrics, the alerts and the dashboards live, and where an alert arrives.
+
+**Do.**
+
+1. **[Grafana Cloud]** `grafana.com`: an account, then a stack in a European region. The account
+   opens on a 14-day trial of the paid plan and falls back to the free tier: nothing relies on the
+   trial.
+2. **[Grafana Cloud]** *Administration > Access policies*, one policy, `kora-alloy`, scope
+   `metrics:write` only, one token: it goes on the server, step 11.3.
+3. **[Grafana Cloud]** From the stack's page, *Prometheus > Details*, note the remote-write URL
+   and the user id. In the stack's Grafana:
+   - *Administration > Users and access > Service accounts*: `kora-dashboards`, role *Editor*, one
+     token, with an expiry date noted in the password manager. *Editor* creates the folder `kora`,
+     sets the rules' provisioning status and writes contact points and policies; it can neither
+     touch data sources, teams nor plugins, nor read a contact point's secrets.
+   - *Connections > Data sources*, the stack's Prometheus, `grafanacloud-<stack>-prom`: its uid,
+     the last segment of the page's address.
+
+   The stack has no hosted Alertmanager: the routing goes to Grafana's own, and nothing more is
+   noted for it.
+4. **[Discord]** A channel `#kora-alerts`, a webhook on it.
+5. **[GitHub]** *Settings > Environments > New environment* `grafana-cloud`: no reviewer, tags
+   `api/v*` only, its three secrets and its variable, as [deployment.md](./deployment.md) §6
+   lists them. The release loads the routing, the rules and the dashboards from there.
+
+Everything → password manager, entry **Kora — monitoring**.
+
+**Check.** **[PC]**
+`Invoke-RestMethod -Method Post -ContentType 'application/json' -Body '{"content":"test"}' <WEBHOOK_URL>`
+posts in `#kora-alerts`.
+
+- [ ] Done
+
+### 11.2 [Server] The monitoring role's password
+
+**Goal.** `kora_monitor` gets a password of its own before the release that creates it.
+
+**Do.** **[Server]** `openssl rand -hex 16` → password manager. Then
+`sudo -u kora-deploy nano /opt/kora/.env`, and add:
+
+```
+POSTGRES_MONITOR_USER=kora_monitor
+POSTGRES_MONITOR_PASSWORD=<the value>
+```
+
+**Check.** `sudo -u kora-deploy grep -c '^POSTGRES_MONITOR_' /opt/kora/.env` answers `2`.
+
+- [ ] Done
+
+### 11.3 [Server] `alloy.env`
+
+**Goal.** The agent's only secret, beside the others.
+
+**Do.** **[Server]**
+
+```bash
+sudo -iu kora-deploy
+cd /opt/kora
+(umask 077; cat > alloy.env) <<'END'
+GRAFANA_CLOUD_PROMETHEUS_URL=<REMOTE_WRITE_URL>
+GRAFANA_CLOUD_PROMETHEUS_USER=<PROMETHEUS_USER>
+GRAFANA_CLOUD_TOKEN=<KORA_ALLOY_TOKEN>
+END
+exit
+```
+
+The keys are those of `deploy/alloy.env.example`.
+
+**Check.** `sudo ls -l /opt/kora/alloy.env`: `-rw-------`, owned by `kora-deploy`.
+
+- [ ] Done
+
+### 11.4 [Server] The textfiles: backups and containers
+
+**Goal.** The backups say when they last succeeded; the containers' state is written every 15 s.
+
+**Do.** Once the release's tag exists — the scripts come from it:
+
+**[Server]**
+
+```bash
+cd /opt/kora && sudo -u kora-deploy git fetch --tags
+TAG=api/vX.Y.Z
+sudo install -d -o kora-deploy -g kora-deploy -m 755 /var/lib/kora-metrics
+for script in kora-backup kora-container-metrics; do
+  sudo -u kora-deploy git show "$TAG:deploy/$script.sh" > "/tmp/$script"
+  sudo install -o root -g root -m 755 "/tmp/$script" "/usr/local/bin/$script" && rm "/tmp/$script"
+done
+for unit in kora-container-metrics.service kora-container-metrics.timer; do
+  sudo -u kora-deploy git show "$TAG:deploy/systemd/$unit" | sudo tee "/etc/systemd/system/$unit" > /dev/null
+done
+sudo systemctl daemon-reload
+sudo systemctl enable --now kora-container-metrics.timer
+sudo systemctl start kora-backup.service
+```
+
+**Check.** `ls -l /var/lib/kora-metrics` shows `kora-containers.prom`, refreshed every 15 s, and
+`kora-backup-dump.prom`; both `-rw-r--r--`.
+
+- [ ] Done
+
+### 11.5 [Server + GitHub] The network, then the release
+
+**Goal.** `kora-net` takes its fixed subnet. `kora-deploy` only runs `up`, which cannot change an
+existing network's addressing: the stack is stopped first, by hand.
+
+**Do.** Outside usage hours, with the deployment of the release waiting for approval:
+
+**[Server]**
+
+```bash
+sudo -iu kora-deploy
+cd /opt/kora
+docker compose --env-file .env --env-file release.env -f docker-compose.yml -f docker-compose.prod.yml down
+exit
+```
+
+Volumes stay. Then **[GitHub]** approve the deployment at once: the release creates the network
+and starts the stack, the agent with it.
+
+**Check.** *Deploy to production* green; `docker network inspect kora-net` shows `10.250.0.0/24`
+and the three addresses; the downtime, from `down` to green, noted in the log.
+
+- [ ] Done
+
+### 11.6 [Server] `kora_monitor` on the existing volume
+
+**Goal.** The role exists: the role script runs only on a fresh volume, so it is run again by
+hand. It is idempotent.
+
+**Do.** **[Server]**
+
+```bash
+sudo -iu kora-deploy
+cd /opt/kora
+C="docker compose --env-file .env --env-file release.env -f docker-compose.yml -f docker-compose.prod.yml"
+$C exec postgres sh /docker-entrypoint-initdb.d/10-kora-roles.sh
+$C exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT pg_has_role('"'"'kora_monitor'"'"', '"'"'pg_monitor'"'"', '"'"'MEMBER'"'"')"'
+exit
+```
+
+**Check.** The last query answers `t`. Within a minute, the agent's `pg_up` turns to 1 (11.7).
+
+- [ ] Done
+
+### 11.7 [Grafana Cloud] The agent's data arrives
+
+**Goal.** Every job reports, within the series budget.
+
+**Do.** **[Grafana Cloud]** *Explore*, data source Prometheus:
+
+```
+up{host="kora-prod"}
+pg_up{host="kora-prod"}
+count({host="kora-prod"})
+```
+
+**Check.** `up` is 1 for `node`, `app-readiness`, `postgres`, `caddy`, `alloy`; `pg_up` is 1; the
+count is **under 4 000**. Above it, `topk(10, count by (__name__) ({host="kora-prod"}))` names what
+to trim. From your PC, `Test-NetConnection <SERVER_IP> -Port 9180` fails, and
+`curl.exe -s https://<API_DOMAIN>/health` answers `{"status":"UP"}`.
+
+- [ ] Done
+
+### 11.8 [GitHub] The rules, the routing and the dashboards
+
+**Goal.** The 24 rules evaluated, their alerts sent to `#kora-alerts`, both dashboards in place.
+
+**Do.** Nothing by hand: the release of 11.5 loaded them, in its job *Load the monitoring into
+Grafana Cloud* ([monitoring.md §4.2](./monitoring.md#42-loading-the-rules-the-routing-and-the-dashboards)).
+If that job is red, fix its cause — most often a secret of step 11.1.5 — and run the workflow
+again on the tag.
+
+**Check.** The job is green; *Alerting > Alert rules* lists the folder `kora`, every rule
+*Normal*; *Alerting > Contact points* holds `kora-discord`, and *Notification policies* sends to it — except, for an hour, `KoraBackupNeverRecorded` if a backup step has not run since 11.4;
+*Dashboards* holds *Kora — Machine* and *Kora — Services*.
+
+- [ ] Done
+
+### 11.9 [Grafana Cloud] The external probe
+
+**Goal.** The API seen as a client sees it.
+
+**Do.** **[Grafana Cloud]** *Testing & synthetics > Synthetics > Add check*, HTTP: job name
+**`kora-health`**, target `https://<API_DOMAIN>/health`, every 2 minutes, two probes in Europe,
+valid status 200. About 43 000 executions a month: check it against the free tier's quota shown
+there.
+
+**Check.** `probe_success{job="kora-health"}` is 1 from both probes; *Kora — Services*' status row
+is green, opened from your phone.
+
+- [ ] Done
+
+### 11.10 [Server] Every alert, once
+
+**Goal.** Each alert has reached Discord once, end to end.
+
+**Do.** The table of [monitoring.md §6](./monitoring.md#6-proving-every-alert).
+
+**Check.** Every row ticked, its delay noted.
 
 - [ ] Done
 

@@ -12,6 +12,8 @@ services:
       POSTGRES_MIGRATION_PASSWORD: ${POSTGRES_MIGRATION_PASSWORD}
       POSTGRES_APP_USER: ${POSTGRES_APP_USER}
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD}
+      POSTGRES_MONITOR_USER: ${POSTGRES_MONITOR_USER}
+      POSTGRES_MONITOR_PASSWORD: ${POSTGRES_MONITOR_PASSWORD}
     # $$ escapes Compose's own substitution, so the shell inside the container
     # expands these against the container's environment. A single $ would make
     # Compose resolve them on the host and bake the values into the command.

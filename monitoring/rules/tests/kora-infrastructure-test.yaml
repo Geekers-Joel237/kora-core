@@ -1,0 +1,232 @@
+rule_files:
+  - ../kora-infrastructure.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: the server goes silent
+    interval: 1m
+    input_series:
+      - series: 'up{host="kora-prod", job="node"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: KoraAgentDown
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: KoraAgentDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              host: kora-prod
+              job: node
+            exp_annotations:
+              summary: No data from the production server for 5 minutes
+              description: The server, its network or the monitoring agent is down. Every other alert of the server is silenced meanwhile.
+              runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#46-the-server-is-lost
+
+  - name: no backup step has reported, the server answering
+    interval: 1m
+    input_series:
+      - series: 'up{host="kora-prod", job="node"}'
+        values: '1x80'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: KoraBackupNeverRecorded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host: kora-prod
+              kind: dump
+            exp_annotations: &never-recorded
+              summary: A backup step has never reported a success
+              description: Check that /var/lib/kora-metrics exists and that kora-backup is the version that writes to it.
+              runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#410-a-backup-fails
+          - exp_labels:
+              severity: warning
+              host: kora-prod
+              kind: base
+            exp_annotations: *never-recorded
+          - exp_labels:
+              severity: warning
+              host: kora-prod
+              kind: verify
+            exp_annotations: *never-recorded
+
+  - name: the server goes silent, every other alert of it stays quiet
+    interval: 1m
+    input_series:
+      - series: 'up{host="kora-prod", job="node"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: KoraAgentDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              host: kora-prod
+              job: node
+            exp_annotations:
+              summary: No data from the production server for 5 minutes
+              description: The server, its network or the monitoring agent is down. Every other alert of the server is silenced meanwhile.
+              runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#46-the-server-is-lost
+      - eval_time: 70m
+        alertname: KoraBackupNeverRecorded
+        exp_alerts: []
+
+  - name: the WAL archive stops
+    interval: 1m
+    input_series:
+      - series: 'up{host="kora-prod", job="node"}'
+        values: '1x15'
+      - series: 'pg_archiver_failing{host="kora-prod", job="postgres"}'
+        values: '0x5 1x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KoraWalArchiveFailing
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: KoraWalArchiveFailing
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: KoraWalArchiveFailing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              host: kora-prod
+              job: postgres
+            exp_annotations:
+              summary: WAL segments are not reaching the archive
+              description: The latest archiving attempt failed and none has succeeded since. Point-in-time recovery is degrading, and the segments pile up on the disk.
+              runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#44-the-disk-is-full
+
+  - name: a nightly backup is late, the weekly check is not
+    interval: 1m
+    input_series:
+      - series: 'up{host="kora-prod", job="node"}'
+        values: '1x1700'
+      - series: 'kora_backup_last_success_timestamp_seconds{host="kora-prod", job="node", kind="dump"}'
+        values: '0x1700'
+      - series: 'kora_backup_last_success_timestamp_seconds{host="kora-prod", job="node", kind="verify"}'
+        values: '0x1700'
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: KoraBackupStale
+        exp_alerts: []
+      - eval_time: 28h
+        alertname: KoraBackupStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              host: kora-prod
+              job: node
+              kind: dump
+            exp_annotations:
+              summary: The dump backup has not succeeded on schedule
+              description: Last success 1d 4h 0m 0s ago.
+              runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#410-a-backup-fails
+
+  - name: the application stops being ready, then recovers
+    interval: 1m
+    input_series:
+      - series: 'up{host="kora-prod", job="node"}'
+        values: '1x13'
+      - series: 'probe_success{host="kora-prod", job="app-readiness"}'
+        values: '1x3 0x5 1x5'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KoraAppNotReady
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: KoraAppNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              host: kora-prod
+              job: app-readiness
+            exp_annotations:
+              summary: The application is not ready
+              description: Its readiness probe, made on the server without Caddy, has failed for 2 minutes.
+              runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#41-the-application-is-down
+      - eval_time: 12m
+        alertname: KoraAppNotReady
+        exp_alerts: []
+
+  - name: a container restarts
+    interval: 1m
+    input_series:
+      - series: 'up{host="kora-prod", job="node"}'
+        values: '1x10'
+      - series: 'kora_container_started_time_seconds{host="kora-prod", job="node", name="kora-app"}'
+        values: '100x5 400x5'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KoraContainerRestarted
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: KoraContainerRestarted
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host: kora-prod
+              job: node
+              name: kora-app
+            exp_annotations:
+              summary: kora-app started again in the last 10 minutes
+              description: A deployment does this too; otherwise it is a crash.
+              runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#41-the-application-is-down
+
+  - name: the API answers errors
+    interval: 1m
+    input_series:
+      - series: 'caddy_http_request_duration_seconds_count{host="kora-prod", handler="reverse_proxy", code="200"}'
+        values: '0+90x20'
+      - series: 'caddy_http_request_duration_seconds_count{host="kora-prod", handler="reverse_proxy", code="502"}'
+        values: '0+10x20'
+      - series: 'caddy_http_request_duration_seconds_count{host="kora-prod", handler="metrics", code="200"}'
+        values: '0+1000x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: KoraCaddy5xx
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: More than 5 % of the API's responses are errors
+              description: 10% of responses are 5xx.
+              runbook_url: https://github.com/Geekers-Joel237/kora-core/blob/main/docs/development/incident-response.md#41-the-application-is-down
+
+  - name: a healthy server raises nothing
+    interval: 1m
+    input_series:
+      - series: 'up{host="kora-prod", job="node"}'
+        values: '1x30'
+      - series: 'node_filesystem_avail_bytes{host="kora-prod", mountpoint="/"}'
+        values: '60x30'
+      - series: 'node_filesystem_size_bytes{host="kora-prod", mountpoint="/"}'
+        values: '100x30'
+      - series: 'pg_up{host="kora-prod"}'
+        values: '1x30'
+      - series: 'kora_container_up{host="kora-prod", name="kora-app"}'
+        values: '1x30'
+      - series: 'kora_container_healthy{host="kora-prod", name="kora-app"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: KoraAgentDown
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: KoraDiskFilling
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: KoraDiskFull
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: KoraPostgresDown
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: KoraContainerDown
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: KoraContainerUnhealthy
+        exp_alerts: []

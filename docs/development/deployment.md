@@ -29,11 +29,13 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --wait
 
 | Service | Published | Notes |
 |---|---|---|
-| `postgres` | nothing | reached on the `kora` network as `postgres` |
-| `app` | nothing | `KORA_IMAGE`; only the variables it reads, never the whole `.env`; read-only root, `/tmp` in memory, no capability, 1.5 GB |
-| `caddy` | 80, 443/tcp, 443/udp | TLS from Let's Encrypt for `KORA_DOMAIN`; HSTS; `/actuator/**` and `/test/**` answer 404 |
+| `postgres` | nothing | reached on the `kora` network as `postgres`, at `10.250.0.10` |
+| `app` | nothing | `KORA_IMAGE`; only the variables it reads, never the whole `.env`; read-only root, `/tmp` in memory, no capability, 1.5 GB; at `10.250.0.20` |
+| `caddy` | 80, 443/tcp, 443/udp | TLS from Let's Encrypt for `KORA_DOMAIN`; HSTS; `/health` answers readiness, `/actuator/**` and `/test/**` 404; its metrics on `:9180`, unpublished; at `10.250.0.30` |
+| `alloy` | nothing | the monitoring agent, in the host's network namespace, its interface on loopback; reads the host read-only, sends to Grafana Cloud; 256 MB, half a CPU ([monitoring.md](./monitoring.md)) |
 
-Start order is enforced: `app` waits for a healthy `postgres`, `caddy` for a healthy `app`.
+Start order is enforced: `app` waits for a healthy `postgres`, `caddy` for a healthy `app`. The
+addresses on `kora-net` are fixed so that the agent can reach each container (ADR-016).
 
 ## 3. The server's `.env`
 
@@ -78,7 +80,8 @@ A release of the API is a tag `api/vX.Y.Z` on `main`. Pushing it runs
 |---|---|---|
 | **Build, scan and publish** | checks the tag is `api/vMAJOR.MINOR.PATCH` on a commit of `main`; builds the image; scans it with Trivy; publishes `ghcr.io/geekers-joel237/kora-core:api-vX.Y.Z` with its SBOM; attests its build provenance, signed through Sigstore | the tag is malformed or off `main`; a fixable HIGH or CRITICAL vulnerability |
 | **Deploy to production** | waits for an approval in the `production` environment, then calls the server over SSH with the tag and the image **digest** | the server refuses, or the release does not become healthy |
-| **Discord notification** | posts the outcome | — |
+| **Load the monitoring into Grafana Cloud** | once the deployment is green, in the environment `grafana-cloud`: loads the Discord contact point and the notification policy of `monitoring/alerting/`, the webhook set in, syncs the alert rules of `monitoring/rules/` as Grafana-managed rules in the folder `kora`, imports `monitoring/dashboards/*.json`, all over Grafana's API ([monitoring.md](./monitoring.md) §4.2) | a secret or the variable is missing; Grafana refuses the routing, the rules or a dashboard |
+| **Discord notification** | posts the outcome, and a warning when the release is deployed but its monitoring not loaded | — |
 
 Verify an image's provenance before trusting it:
 
@@ -146,6 +149,16 @@ it by hand when `deploy/kora-deploy.sh` changes.
 | Deployment branches and tags | tags `api/v*` only |
 | Secrets | `VPS_HOST`; `VPS_SSH_USER` (`kora-deploy`); `VPS_SSH_PORT`, if not 22; `VPS_SSH_PRIVATE_KEY`; `VPS_SSH_KNOWN_HOSTS`, the output of `ssh-keyscan -t ed25519 <host>` checked against the server's own fingerprint |
 
+And an environment `grafana-cloud`, with no reviewer — its job runs only after the approved
+deployment succeeded:
+
+| Setting | Value |
+|---|---|
+| Required reviewers | none |
+| Deployment branches and tags | tags `api/v*` only |
+| Secrets | `GRAFANA_URL`, `https://<stack>.grafana.net`; `GRAFANA_PROVISIONING_TOKEN`, the token of the service account `kora-dashboards`, role *Editor*; `DISCORD_ALERTS_WEBHOOK_URL`, the webhook of `#kora-alerts` |
+| Variables | `GRAFANA_PROMETHEUS_DATASOURCE_UID`, the uid of the stack's Prometheus data source, which the rules query |
+
 After the first release, set the package `kora-core` to **public** (*Packages > kora-core >
 Package settings*): the server pulls it without credentials.
 
@@ -203,6 +216,9 @@ piling up on the server's disk.
    The last line proves the chain at once rather than on the first night.
 
 ## 9. Restoring
+
+Which restore an incident calls for, and what to check before serving again, is in
+[incident-response.md](./incident-response.md).
 
 ### 9.1 After losing the server, from the latest dump
 

@@ -32,6 +32,28 @@ Les OTP arrivent dans MailDev sur <http://localhost:1080>.
 
 ---
 
+## Tester sur un téléphone Android
+
+Expo Go ne suffit pas : l'app embarque des modules natifs (MMKV 4). Un APK de test se construit
+dans le cloud d'Expo, sans SDK Android sur la machine, avec le profil `preview` d'`eas.json`.
+
+L'adresse de l'API ne vit pas dans le dépôt, qui est public : elle est une variable de
+l'environnement EAS `preview`, créée une fois.
+
+```bash
+npx eas-cli login
+npx eas-cli init                      # une fois : lie le projet à Expo, écrit son id dans app.json
+npx eas-cli env:create --environment preview --name EXPO_PUBLIC_API_URL --value https://<API_DOMAIN> --visibility plaintext
+npx eas-cli env:create --environment preview --name EXPO_PUBLIC_ENV --value staging --visibility plaintext
+npx eas-cli build --platform android --profile preview
+```
+
+Le build donne un lien et un QR code : ouvert sur le téléphone, il installe l'APK. `staging` garde
+le mode validation (`docs/10-validation-mode.md`). Son écran « Environnement » sonde
+`/actuator/health`, que la production ne publie pas : il y affiche `404` alors que l'API répond.
+
+---
+
 ## Commandes
 
 | Commande | Effet |

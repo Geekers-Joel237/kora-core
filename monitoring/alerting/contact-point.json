@@ -1,0 +1,12 @@
+{
+  "uid": "kora-discord",
+  "name": "kora-discord",
+  "type": "discord",
+  "disableResolveMessage": false,
+  "settings": {
+    "url": "<DISCORD_ALERTS_WEBHOOK_URL>",
+    "use_discord_username": false,
+    "title": "{{ if eq .Status \"firing\" }}🔴{{ else }}🟢{{ end }} {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})",
+    "message": "{{ range .Alerts }}**{{ .Annotations.summary }}**\n{{ with .Annotations.description }}{{ . }}\n{{ end }}{{ with .Annotations.runbook_url }}Runbook: {{ . }}\n{{ end }}{{ end }}"
+  }
+}

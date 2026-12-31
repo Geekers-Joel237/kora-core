@@ -44,7 +44,7 @@ if compose pull --quiet app && compose up --detach --wait --wait-timeout "$WAIT_
   exit 0
 fi
 
-echo "$tag did not become healthy within ${WAIT_SECONDS}s: rolling back" >&2
+echo "$tag did not start, or did not become healthy within ${WAIT_SECONDS}s: rolling back" >&2
 compose logs --tail 50 app >&2 || true
 git checkout --quiet --detach "$previous_commit"
 if [ -f release.env.previous ]; then

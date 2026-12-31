@@ -1,0 +1,21 @@
+pg_archiver:
+  query: |
+    SELECT
+      archived_count,
+      failed_count,
+      CASE WHEN last_failed_time > coalesce(last_archived_time, 'epoch') THEN 1 ELSE 0 END AS failing,
+      (SELECT count(*) FROM pg_ls_archive_statusdir() WHERE name LIKE '%.ready') AS pending_segments
+    FROM pg_stat_archiver
+  metrics:
+    - archived_count:
+        usage: COUNTER
+        description: WAL segments archived since the statistics were reset.
+    - failed_count:
+        usage: COUNTER
+        description: Failed attempts to archive a WAL segment.
+    - failing:
+        usage: GAUGE
+        description: 1 when the latest attempt failed and none has succeeded since.
+    - pending_segments:
+        usage: GAUGE
+        description: WAL segments waiting on the server's disk to be archived.

@@ -1,5 +1,8 @@
 {
 	admin off
+	# Request metrics for every server, read by the monitoring agent on the
+	# internal site at the end of this file (ADR-016).
+	metrics
 }
 
 {$KORA_DOMAIN} {
@@ -13,15 +16,32 @@
 		-Server
 	}
 
-	@internal path /actuator /actuator/* /test /test/*
-	respond @internal 404
+	# The external probe's answer: ready or not, and nothing else. The
+	# readiness group carries no detail in the prod profile.
+	handle /health {
+		rewrite * /actuator/health/readiness
+		reverse_proxy app:{$SERVER_PORT}
+	}
 
-	reverse_proxy app:{$SERVER_PORT} {
-		lb_try_duration 10s
+	@internal path /actuator /actuator/* /test /test/*
+	handle @internal {
+		respond 404
+	}
+
+	handle {
+		reverse_proxy app:{$SERVER_PORT} {
+			lb_try_duration 10s
+		}
 	}
 
 	log {
 		output stdout
 		format json
 	}
+}
+
+# Caddy's metrics, for the monitoring agent only. No port is published for it:
+# it answers on kora-net, and from the host on Caddy's fixed address.
+http://:9180 {
+	metrics
 }

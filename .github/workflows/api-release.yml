@@ -188,9 +188,112 @@ jobs:
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" \
             "$VPS_SSH_USER@$VPS_HOST" "deploy $TAG $DIGEST"
 
+  monitoring:
+    name: Load the monitoring into Grafana Cloud
+    needs: deploy
+    if: always() && needs.deploy.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: grafana-cloud
+    permissions:
+      contents: read
+    env:
+      MIMIRTOOL: grafana/mimirtool:3.2.7@sha256:bd942080e5fb5adfda4c245193893d1588f83b818cdff15e6e11512e5caa7b4b
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            *.actions.githubusercontent.com:443
+            registry-1.docker.io:443
+            auth.docker.io:443
+            production.cloudflare.docker.com:443
+            production.cloudfront.docker.com:443
+            docker-images-prod.s3.dualstack.us-east-1.amazonaws.com:443
+            *.grafana.net:443
+
+      - name: Check out the release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check every secret and variable is set
+        env:
+          GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+          GRAFANA_PROVISIONING_TOKEN: ${{ secrets.GRAFANA_PROVISIONING_TOKEN }}
+          DISCORD_ALERTS_WEBHOOK_URL: ${{ secrets.DISCORD_ALERTS_WEBHOOK_URL }}
+          GRAFANA_PROMETHEUS_DATASOURCE_UID: ${{ vars.GRAFANA_PROMETHEUS_DATASOURCE_UID }}
+        run: |
+          missing=""
+          for name in GRAFANA_URL GRAFANA_PROVISIONING_TOKEN DISCORD_ALERTS_WEBHOOK_URL \
+                      GRAFANA_PROMETHEUS_DATASOURCE_UID; do
+            eval "value=\${$name:-}"
+            [ -n "$value" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing in the environment grafana-cloud:$missing"
+            exit 1
+          fi
+
+      - name: Load the alert routing
+        env:
+          GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+          GRAFANA_PROVISIONING_TOKEN: ${{ secrets.GRAFANA_PROVISIONING_TOKEN }}
+          DISCORD_ALERTS_WEBHOOK_URL: ${{ secrets.DISCORD_ALERTS_WEBHOOK_URL }}
+        run: |
+          set -o pipefail
+          api="${GRAFANA_URL%/}/api/v1/provisioning"
+          grafana() {
+            curl --fail-with-body --silent --show-error --max-time 30 \
+              -H "Authorization: Bearer $GRAFANA_PROVISIONING_TOKEN" \
+              -H "Content-Type: application/json" "$@"
+          }
+          uid=$(jq -r .uid monitoring/alerting/contact-point.json)
+          contact_point=$(jq --arg url "$DISCORD_ALERTS_WEBHOOK_URL" '.settings.url = $url' monitoring/alerting/contact-point.json)
+          existing=$(grafana "$api/contact-points")
+          if printf '%s' "$existing" | jq -e --arg uid "$uid" 'any(.[]; .uid == $uid)' > /dev/null; then
+            printf '%s' "$contact_point" | grafana -X PUT --data-binary @- "$api/contact-points/$uid" > /dev/null
+          else
+            printf '%s' "$contact_point" | grafana -X POST --data-binary @- "$api/contact-points" > /dev/null
+          fi
+          grafana -X PUT --data-binary @monitoring/alerting/notification-policy.json "$api/policies" > /dev/null
+
+      - name: Sync the alert rules
+        env:
+          GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+          MIMIR_AUTH_TOKEN: ${{ secrets.GRAFANA_PROVISIONING_TOKEN }}
+          GRAFANA_PROMETHEUS_DATASOURCE_UID: ${{ vars.GRAFANA_PROMETHEUS_DATASOURCE_UID }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/rules"
+          { echo "namespace: kora"; cat monitoring/rules/kora-infrastructure.yaml; } > "$RUNNER_TEMP/rules/kora.yaml"
+          docker run --rm -e MIMIR_AUTH_TOKEN \
+            -e MIMIR_ADDRESS="${GRAFANA_URL%/}/api/convert/" -e MIMIR_TENANT_ID=1 \
+            -v "$RUNNER_TEMP/rules:/rules:ro" "$MIMIRTOOL" \
+            rules sync --namespaces=kora --concurrency=1 \
+              --extra-headers="X-Grafana-Alerting-Datasource-UID=$GRAFANA_PROMETHEUS_DATASOURCE_UID" \
+              /rules/kora.yaml
+
+      - name: Import the dashboards
+        env:
+          GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+          GRAFANA_PROVISIONING_TOKEN: ${{ secrets.GRAFANA_PROVISIONING_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          for file in monitoring/dashboards/*.json; do
+            jq --arg tag "$TAG" '{ dashboard: (. | del(.id)), overwrite: true, message: ("Release " + $tag) }' "$file" \
+              | curl --fail-with-body --silent --show-error --max-time 30 \
+                  -H "Authorization: Bearer $GRAFANA_PROVISIONING_TOKEN" \
+                  -H "Content-Type: application/json" \
+                  --data-binary @- "${GRAFANA_URL%/}/api/dashboards/db" > /dev/null
+            echo "Imported $file"
+          done
+
   notify:
     name: Discord notification
-    needs: [ image, deploy ]
+    needs: [ image, deploy, monitoring ]
     if: always() && needs.deploy.result != 'cancelled'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -208,6 +311,7 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           RESULT: ${{ needs.deploy.result }}
+          MONITORING: ${{ needs.monitoring.result }}
           TAG: ${{ github.ref_name }}
           ACTOR: ${{ github.actor }}
           REPOSITORY: ${{ github.repository }}
@@ -217,9 +321,10 @@ jobs:
             echo "No DISCORD_WEBHOOK_URL secret: nothing sent."
             exit 0
           fi
-          case "$RESULT" in
-            success) color=3066993;  title="🚀 $TAG deployed to production" ;;
-            *)       color=15158332; title="❌ $TAG not deployed ($RESULT)" ;;
+          case "$RESULT/$MONITORING" in
+            success/success) color=3066993;  title="🚀 $TAG deployed to production" ;;
+            success/*)       color=15105570; title="⚠️ $TAG deployed, its monitoring not loaded ($MONITORING)" ;;
+            *)               color=15158332; title="❌ $TAG not deployed ($RESULT)" ;;
           esac
           payload=$(jq -n \
             --arg title "$title" --arg url "$RUN_URL" --argjson color "$color" \
