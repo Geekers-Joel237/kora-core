@@ -913,7 +913,19 @@ three timers.
 alert in Discord within minutes (ADR-016, [monitoring.md](./monitoring.md)). It comes with the
 first release carrying `monitoring/`. **The order matters**: 11.1 to 11.4 before approving that
 release, 11.5 right before it — without `alloy.env` the new stack does not start, and without the
-environment `grafana-cloud` the release cannot load its rules.
+environment `grafana-cloud` the release cannot load its rules. That release is `api/v0.5.0`: the
+commands below name it.
+
+**Two accounts, never mixed.** Every **[Server]** step says which one runs it:
+
+| Account | Can | Cannot |
+|---|---|---|
+| `<ADMIN_USER>`, your own session | `sudo`, with its password | enter `/opt/kora` (`750`, owned by `kora-deploy`); run `docker` without `sudo` |
+| `kora-deploy`, reached by `sudo -iu kora-deploy` | read and write `/opt/kora`; run `docker` | `sudo`: it has no password and is in no sudoers file |
+
+From your session, a command on Kora's files is `sudo -u kora-deploy …` with an absolute path or
+`git -C /opt/kora`, never after a `cd /opt/kora`. A block that opens `sudo -iu kora-deploy` ends
+with `exit`; nothing in it calls `sudo`.
 
 ### 11.1 [Grafana Cloud + Discord + GitHub] The accounts
 
@@ -952,17 +964,29 @@ posts in `#kora-alerts`.
 
 ### 11.2 [Server] The monitoring role's password
 
-**Goal.** `kora_monitor` gets a password of its own before the release that creates it.
+**Goal.** `kora_monitor` gets a password of its own before the release that creates it, and
+`.env` holds every key of the release's `.env.example`.
 
-**Do.** **[Server]** `openssl rand -hex 16` → password manager. Then
-`sudo -u kora-deploy nano /opt/kora/.env`, and add:
+**Do.** **[Server]**, your session. `/opt/kora` is still on the previous release: its files do
+not know the new keys yet, so they are read from the tag.
 
+```bash
+TAG=api/v0.5.0
+sudo -u kora-deploy git -C /opt/kora fetch --tags
+sudo -u kora-deploy git -C /opt/kora show "$TAG:.env.example" | grep -B2 -A1 '^POSTGRES_MONITOR_USER='
+openssl rand -hex 16
+sudo -u kora-deploy nano /opt/kora/.env
 ```
-POSTGRES_MONITOR_USER=kora_monitor
-POSTGRES_MONITOR_PASSWORD=<the value>
-```
 
-**Check.** `sudo -u kora-deploy grep -c '^POSTGRES_MONITOR_' /opt/kora/.env` answers `2`.
+The `grep` prints the block to add, with its comment; `openssl` the password → password manager.
+In `nano`, after `POSTGRES_APP_PASSWORD`, add that block, the password in place of
+`<openssl rand -hex 16>`.
+
+**Check.** Every key of the release's `.env.example` is in `.env` — this prints nothing:
+
+```bash
+sudo -u kora-deploy bash -c 'comm -23 <(git -C /opt/kora show "$1:.env.example" | grep -oE "^[A-Z_][A-Z0-9_]*=" | sort -u) <(grep -oE "^[A-Z_][A-Z0-9_]*=" /opt/kora/.env | sort -u)' _ "$TAG"
+```
 
 - [ ] Done
 
@@ -970,22 +994,26 @@ POSTGRES_MONITOR_PASSWORD=<the value>
 
 **Goal.** The agent's only secret, beside the others.
 
-**Do.** **[Server]**
+**Do.** **[Server]**, your session. The file starts as the release's `deploy/alloy.env.example`,
+read from the tag, created readable by `kora-deploy` alone:
 
 ```bash
-sudo -iu kora-deploy
-cd /opt/kora
-(umask 077; cat > alloy.env) <<'END'
-GRAFANA_CLOUD_PROMETHEUS_URL=<REMOTE_WRITE_URL>
-GRAFANA_CLOUD_PROMETHEUS_USER=<PROMETHEUS_USER>
-GRAFANA_CLOUD_TOKEN=<KORA_ALLOY_TOKEN>
-END
-exit
+TAG=api/v0.5.0
+sudo -u kora-deploy sh -c 'umask 077; git -C /opt/kora show "$1:deploy/alloy.env.example" > /opt/kora/alloy.env' _ "$TAG"
+sudo -u kora-deploy nano /opt/kora/alloy.env
 ```
 
-The keys are those of `deploy/alloy.env.example`.
+In `nano`, each `<…>` replaced by its value from 11.1: the remote-write URL (it ends in
+`/api/prom/push`), the Prometheus user id, the `kora-alloy` token.
 
-**Check.** `sudo ls -l /opt/kora/alloy.env`: `-rw-------`, owned by `kora-deploy`.
+**Check.**
+
+```bash
+sudo ls -l /opt/kora/alloy.env
+sudo -u kora-deploy grep -c '<' /opt/kora/alloy.env
+```
+
+`-rw-------`, owned by `kora-deploy`; the `grep` answers `0`, no placeholder left.
 
 - [ ] Done
 
@@ -993,28 +1021,40 @@ The keys are those of `deploy/alloy.env.example`.
 
 **Goal.** The backups say when they last succeeded; the containers' state is written every 15 s.
 
-**Do.** Once the release's tag exists — the scripts come from it:
-
-**[Server]**
+**Do.** **[Server]**, your session — every line but the `git` ones needs `sudo`, so not in a
+`kora-deploy` shell. The scripts and units come from the tag; `/usr/local/bin` keeps root's copy,
+which a release cannot rewrite. `kora-deploy.sh` changes in this release too (its rollback
+message), so it is reinstalled with the others:
 
 ```bash
-cd /opt/kora && sudo -u kora-deploy git fetch --tags
-TAG=api/vX.Y.Z
+TAG=api/v0.5.0
+sudo -u kora-deploy git -C /opt/kora fetch --tags
 sudo install -d -o kora-deploy -g kora-deploy -m 755 /var/lib/kora-metrics
-for script in kora-backup kora-container-metrics; do
-  sudo -u kora-deploy git show "$TAG:deploy/$script.sh" > "/tmp/$script"
+for script in kora-deploy kora-backup kora-container-metrics; do
+  sudo -u kora-deploy git -C /opt/kora show "$TAG:deploy/$script.sh" > "/tmp/$script"
   sudo install -o root -g root -m 755 "/tmp/$script" "/usr/local/bin/$script" && rm "/tmp/$script"
 done
 for unit in kora-container-metrics.service kora-container-metrics.timer; do
-  sudo -u kora-deploy git show "$TAG:deploy/systemd/$unit" | sudo tee "/etc/systemd/system/$unit" > /dev/null
+  sudo -u kora-deploy git -C /opt/kora show "$TAG:deploy/systemd/$unit" | sudo tee "/etc/systemd/system/$unit" > /dev/null
 done
 sudo systemctl daemon-reload
 sudo systemctl enable --now kora-container-metrics.timer
 sudo systemctl start kora-backup.service
 ```
 
-**Check.** `ls -l /var/lib/kora-metrics` shows `kora-containers.prom`, refreshed every 15 s, and
-`kora-backup-dump.prom`; both `-rw-r--r--`.
+`kora-backup.service` makes a real dump, a minute or two: it is the success the textfile records.
+
+**Check.**
+
+```bash
+ls -l /var/lib/kora-metrics
+systemctl list-timers kora-container-metrics.timer
+kora-deploy
+```
+
+`kora-containers.prom`, refreshed every 15 s, and `kora-backup-dump.prom`, both `-rw-r--r--`,
+owned by `kora-deploy`; the timer listed with its next run; `kora-deploy` answers
+`refused: expected 'deploy api/v...'` — the script answers whoever calls it, and does nothing.
 
 - [ ] Done
 
@@ -1023,9 +1063,12 @@ sudo systemctl start kora-backup.service
 **Goal.** `kora-net` takes its fixed subnet. `kora-deploy` only runs `up`, which cannot change an
 existing network's addressing: the stack is stopped first, by hand.
 
-**Do.** Outside usage hours, with the deployment of the release waiting for approval:
+**Do.** Outside usage hours, with the deployment of the release waiting for approval. If a first
+attempt already failed — 11.2 to 11.4 not done — `kora-deploy` rolled back to the previous
+release, which runs again: same procedure, then *Actions > API release > Run workflow* on the tag
+instead of the approval of the failed run.
 
-**[Server]**
+**[Server]**, as `kora-deploy`:
 
 ```bash
 sudo -iu kora-deploy
@@ -1037,8 +1080,13 @@ exit
 Volumes stay. Then **[GitHub]** approve the deployment at once: the release creates the network
 and starts the stack, the agent with it.
 
-**Check.** *Deploy to production* green; `docker network inspect kora-net` shows `10.250.0.0/24`
-and the three addresses; the downtime, from `down` to green, noted in the log.
+**Check.** *Deploy to production* green. **[Server]**, your session:
+
+```bash
+sudo docker network inspect kora-net --format '{{range .IPAM.Config}}{{.Subnet}}{{end}} {{range .Containers}}{{.Name}}={{.IPv4Address}} {{end}}'
+```
+
+`10.250.0.0/24` and the three addresses; the downtime, from `down` to green, noted in the log.
 
 - [ ] Done
 
@@ -1047,14 +1095,14 @@ and the three addresses; the downtime, from `down` to green, noted in the log.
 **Goal.** The role exists: the role script runs only on a fresh volume, so it is run again by
 hand. It is idempotent.
 
-**Do.** **[Server]**
+**Do.** **[Server]**, as `kora-deploy`:
 
 ```bash
 sudo -iu kora-deploy
 cd /opt/kora
 C="docker compose --env-file .env --env-file release.env -f docker-compose.yml -f docker-compose.prod.yml"
-$C exec postgres sh /docker-entrypoint-initdb.d/10-kora-roles.sh
-$C exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT pg_has_role('"'"'kora_monitor'"'"', '"'"'pg_monitor'"'"', '"'"'MEMBER'"'"')"'
+$C exec -T postgres sh /docker-entrypoint-initdb.d/10-kora-roles.sh
+$C exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT pg_has_role('"'"'kora_monitor'"'"', '"'"'pg_monitor'"'"', '"'"'MEMBER'"'"')"'
 exit
 ```
 

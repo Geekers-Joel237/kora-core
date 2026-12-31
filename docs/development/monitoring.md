@@ -146,21 +146,28 @@ takes the server down must still be heard.
 checked out. CI validates it (`alloy validate`: attributes, types, references); a configuration the agent refuses at start fails
 `up --wait`, and the release is rolled back.
 
-To try a change on the server before releasing it, outside usage hours:
+To try a change on the server before releasing it, outside usage hours, as `kora-deploy`
+([server-setup.md](./server-setup.md) phase 11, *Two accounts*):
 
 ```bash
+sudo -iu kora-deploy
+cd /opt/kora
+C="docker compose --env-file .env --env-file release.env -f docker-compose.yml -f docker-compose.prod.yml"
 docker logs --tail 50 kora-alloy                       # what it refused, and why
 $C up -d --force-recreate alloy                        # after changing alloy.env
+exit
 ```
 
 ## 6. Proving every alert
 
 An alert that has never fired is not proven. Done once after phase 11, and again after a change to
-a rule; outside usage hours, each result noted below with the delay from cause to Discord.
+a rule; outside usage hours, each result noted below with the delay from cause to Discord. A row
+with `$C` runs as `kora-deploy`, in the shell of §5; a row with `sudo`, in your own session; the
+backup's textfile belongs to `kora-deploy`, so it is rewritten with `sudo -u kora-deploy`.
 
 | Provoke | Expected | Delay | ☐ |
 |---|---|---|---|
-| `docker stop kora-alloy` | `KoraAgentDown` alone — the rest held back | | ☐ |
+| `sudo docker stop kora-alloy`, then `sudo docker start kora-alloy` | `KoraAgentDown` alone — the rest held back — then resolved | | ☐ |
 | `$C stop app`, then `$C up -d --wait app` | `KoraAppNotReady`, `KoraContainerDown`, `KoraApiUnreachable`, then resolved | | ☐ |
 | `$C restart app` | `KoraContainerRestarted` | | ☐ |
 | `sudo systemctl stop kora-container-metrics.timer`, then `start` | `KoraContainerStateStale`, then resolved | | ☐ |
